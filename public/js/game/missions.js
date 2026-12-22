@@ -50,9 +50,11 @@ export function missionReward(rule) {
     return out;
 }
 export class Missions {
-    constructor(rules, save) {
+    // PollManager.registerEvent and the missions themselves do nothing until the tutorial has ended (`isOpen`).
+    constructor(rules, save, isOpen = () => true) {
         this.rules = rules;
         this.save = save;
+        this.isOpen = isOpen;
         this.bySku = new Map();
         this.conditionsByEvent = new Map();
         this.tracked = new Set();
@@ -72,7 +74,7 @@ export class Missions {
     // PollManager.registerEvent: only events some mission listens to are counted.
     register(type, parameter = "") {
         const key = type + parameter;
-        if (!this.tracked.has(key) || this.conditionsByEvent.has(key))
+        if (!this.isOpen() || !this.tracked.has(key) || this.conditionsByEvent.has(key))
             return false;
         this.save.counts[key] = (this.save.counts[key] ?? 0) + 1;
         return true;
@@ -81,7 +83,7 @@ export class Missions {
     check(type, parameter, value) {
         const key = type + parameter;
         const conditions = this.conditionsByEvent.get(key);
-        if (!conditions)
+        if (!conditions || !this.isOpen())
             return false;
         let count = this.save.counts[key] ?? 0;
         const before = count;
@@ -111,6 +113,8 @@ export class Missions {
     // Moves missions forward only: unlocks and reaches, never gives a reward and never moves backwards.
     evaluate(level) {
         const changed = [];
+        if (!this.isOpen())
+            return changed;
         let progress = true;
         while (progress) {
             progress = false;

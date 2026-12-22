@@ -1,4 +1,7 @@
 import { formatNumber } from "../game/progression.js";
+import { SERVICE_SKUS, ServiceIcon, ServiceSku } from "../game/services.js";
+import { TextLookup, convertTimeToString, localeTimeUnits } from "../game/textFormat.js";
+import { TipBox } from "./TipBox.js";
 
 interface Layer { frame: string; x: number; y: number; w: number; h: number }
 interface Field {
@@ -16,9 +19,8 @@ export interface HudValues {
 }
 
 // HudOwner.load with Facebook credits disabled: the FC counter and its button are hidden and the cash,
-// coins and both "Add" buttons move right by the FC counter's width. The buttons of the move, money collector,
-// contract signator and video services are hidden because those services are not reconstructed.
-const HIDDEN = new Set(["FC", "add_Facebook_Credits", "move", "moneyCollector", "contractSignator", "button_video",
+// coins and both "Add" buttons move right by the FC counter's width. The video button belongs to an advertising service.
+const HIDDEN = new Set(["FC", "add_Facebook_Credits", "button_video",
   "name_city/photo", "name_city/arrow_down_red@1"]);
 const FILL_BAR = "XP/fill_bar/bar";
 // DCFillBar: MIN_WIDTH 1 px, grows by ANIMATION_SPEED 0.1 px per ms towards its target width.
@@ -30,16 +32,20 @@ const VERTICAL_MARGIN = 2;
 const HORIZONTAL_MARGIN = 4;
 const GUTTER = 2;
 const SHIFTED_BY_FC = new Set(["Coins", "DCcash", "exchange_cash", "add_gold"]);
-const RIGHT_ANCHORED = new Set(["Coins", "DCcash", "exchange_cash", "add_gold"]);
+const RIGHT_ANCHORED = new Set<string>(["Coins", "DCcash", "exchange_cash", "add_gold", ...SERVICE_SKUS]);
 const STAGE_WIDTH = 760;
 
 export class Hud {
+  private fillFrame = 0;
   private texts = new Map<string, HTMLElement>();
+  private serviceIcons = new Map<ServiceSku, HTMLElement>();
+  private tip: TipBox;
+  private tipFor: ServiceSku | null = null;
   private fill: { el: HTMLElement; frameW: number; pageW: number; pageH: number; fx: number; fy: number; maxWidth: number; width: number } | null = null;
   private fieldSize = new Map<string, number>();
   private atlasImage = new Image();
 
-  constructor(root: HTMLElement, layout: HudLayout, atlas: AtlasJson, atlasBase: string) {
+  constructor(root: HTMLElement, layout: HudLayout, atlas: AtlasJson, atlasBase: string, private readonly text: TextLookup) {
     const frames = new Map<string, { img: string; f: AtlasFrame["frame"]; size: { w: number; h: number } }>();
     for (const t of atlas.textures) for (const fr of t.frames) frames.set(fr.filename, { img: atlasBase + t.image, f: fr.frame, size: t.size });
     const shift = layout.layers.FC?.w ?? 0;
@@ -48,6 +54,7 @@ export class Hud {
     left.className = "hud-group hud-left";
     right.className = "hud-group hud-right";
     root.replaceChildren(left, right);
+    this.tip = new TipBox(root);
     const place = (name: string, el: HTMLElement, x: number, y: number) => {
       const dx = SHIFTED_BY_FC.has(name) ? shift : 0;
       if (RIGHT_ANCHORED.has(name)) {
@@ -73,6 +80,8 @@ export class Hud {
       el.style.backgroundSize = `${fr.size.w / 2}px ${fr.size.h / 2}px`;
       el.style.backgroundPosition = `${-fr.f.x / 2}px ${-fr.f.y / 2}px`;
       place(name, el, l.x, l.y);
+      const sku = SERVICE_SKUS.find((s) => s === name);
+      if (sku) this.addServiceIcon(sku, el);
       if (name === FILL_BAR) {
         this.atlasImage.src = fr.img;
         const box = layout.bounds["XP/fill_bar/bar_size"];
@@ -101,6 +110,27 @@ export class Hud {
       this.texts.set(f.path, el);
       this.fieldSize.set(f.path, f.size_px);
     }
+  }
+
+  private addServiceIcon(sku: ServiceSku, el: HTMLElement): void {
+    el.classList.add("hud-service");
+    el.style.visibility = "hidden";
+    el.addEventListener("pointerenter", () => (this.tipFor = sku));
+    el.addEventListener("pointerleave", () => {
+      this.tipFor = null;
+      this.tip.hide();
+    });
+    this.serviceIcons.set(sku, el);
+  }
+
+  // HudOwner.setIconVisible and setTipService for one service.
+  setService(sku: ServiceSku, icon: ServiceIcon, leftMs: number): void {
+    const el = this.serviceIcons.get(sku);
+    if (!el) return;
+    el.style.visibility = icon.visible ? "visible" : "hidden";
+    if (this.tipFor !== sku) return;
+    if (icon.visible && !icon.blinking) this.tip.show(convertTimeToString(leftMs, localeTimeUnits(this.text), false, true), el.getBoundingClientRect());
+    else this.tip.hide();
   }
 
   // The bar is a narrow gradient stretched horizontally (DCFillBar sets mBar.width); stretching its
@@ -141,9 +171,14 @@ export class Hud {
       const w = Math.min(target, start + (now - t0) * FILL_SPEED_PX_PER_MS);
       this.fill!.width = w;
       this.applyFillWidth(w);
-      if (w < target) requestAnimationFrame(step);
+      if (w < target) this.fillFrame = requestAnimationFrame(step);
     };
-    requestAnimationFrame(step);
+    cancelAnimationFrame(this.fillFrame);
+    this.fillFrame = requestAnimationFrame(step);
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.fillFrame);
   }
 
   private fitText(path: string, el: HTMLElement): void {

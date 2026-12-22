@@ -98,6 +98,10 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_wc, perm, callback, details) =>
       callback(perm === "fullscreen" && String(details?.requestingUrl ?? "").startsWith("app://mcity/")));
     session.defaultSession.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (_d, cb) => cb({ cancel: true }));
+    // Without a title the save window of a backup shows the address of the download.
+    session.defaultSession.on("will-download", (_e, item) => item.setSaveDialogOptions({
+      title: "Sačuvaj backup", defaultPath: path.join(app.getPath("downloads"), item.getFilename()), filters: [{ name: "Backup", extensions: ["json"] }],
+    }));
     createWindow();
   });
   app.on("window-all-closed", () => app.quit());

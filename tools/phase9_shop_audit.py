@@ -60,7 +60,7 @@ def nav(url):
 
 
 nav('http://127.0.0.1:8417/?city=test&view=1090,690')
-ev('(()=>{const k="mcity.settings.v1"; const s=JSON.parse(localStorage.getItem(k)||"{}"); s.expiredOffers=%s; localStorage.setItem(k, JSON.stringify(s)); return 0})()'
+ev('(()=>{const k="mcity.trainer.v1"; const s=JSON.parse(localStorage.getItem(k)||"{}"); s.options={...s.options, expiredOffers: %s}; localStorage.setItem(k, JSON.stringify(s)); return 0})()'
    % ('true' if EXPIRED else 'false'))
 if EXP is not None:
     ev('(()=>{mcity.scene.state.data.profile.exp=%d; mcity.scene.persist(); return 0})()' % EXP)

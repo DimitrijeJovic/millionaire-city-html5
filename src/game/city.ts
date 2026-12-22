@@ -7,6 +7,10 @@ export interface CityFile {
   profile: Record<string, string>;
   hqLevel: number;
   items: Array<{ sid: number; sku: string; x: number; y: number; state: Record<string, string> }>;
+  // Buildings of the rival company, which are for sale.
+  rivals?: Array<{ sid: number; sku: string; x: number; y: number }>;
+  // Skin of the headquarters by the name of the NPC that owns the city.
+  hqSkins?: Record<string, string>;
   roads: Array<[number, number]>;
   terrain: Array<[number, number]>;
   areas?: number[];

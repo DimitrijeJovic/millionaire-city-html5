@@ -58,6 +58,9 @@ def start():
     else:
         raise SystemExit('game scene did not start')
     time.sleep(2)
+    # The notices that open by themselves would cover the clicks.
+    c.eval('(()=>{const s=mcity.scene; s.announcements.notices.length=0; s.state.data.press=["newspaper","magazine"];'
+           ' for (const id of ["popup-host","bonus-popup"]) document.getElementById(id).hidden=true; return 0})()')
     note('started', seconds=round(time.time() - t0, 1), url=c.eval('location.href'))
     return proc, c
 
@@ -120,7 +123,7 @@ try:
     r = c.send('Page.captureScreenshot', {'format': 'png'})
     import base64
     open(os.path.join(OUT, 'exe_first_start.png'), 'wb').write(base64.b64decode(r['data']))
-    # Changes on the temporary profile: one plot of terrain, one contract, then rent three hours later.
+    # Changes on the temporary profile: one plot of terrain, one contract, then its rent ten minutes later.
     def click_world(expr):
         keep_visible(c)
         p = c.eval(expr)
@@ -129,7 +132,7 @@ try:
         time.sleep(0.5)
 
     def click_sid(sid):
-        c.eval('(()=>{const v=mcity.scene.views.find(v=>v.item.sid===%d); mcity.scene.cameras.main.centerOn(v.sprite.x, v.sprite.y-40); return 0})()' % sid)
+        c.eval('(()=>{const v=mcity.scene.items.views.find(v=>v.item.sid===%d); mcity.scene.cameras.main.centerOn(v.sprite.x, v.sprite.y-40); return 0})()' % sid)
         time.sleep(0.4)
         click_world('mcity.screenOf(%d)' % sid)
 
@@ -144,17 +147,6 @@ try:
         c.eval('mcity.selectTool("select"), 0')
     note('terrain bought', tile=free, terrain_before=t0, terrain=state(c)['terrain'])
     results['terrain_bought'] = state(c)['terrain'] == t0 + 1
-    note('house modes', modes=c.eval('mcity.state().modes.map(m=>m[2])'))
-    c.eval('mcity.fastForward(96*60*60*1000), 0')
-    time.sleep(2.5)
-    note('house modes after 96 h', modes=c.eval('mcity.state().modes.map(m=>m[2])'))
-    ready = c.eval("mcity.state().modes.filter(m=>m[2]===5 && m[1].startsWith('houses')).map(m=>m[0])")
-    before = state(c)
-    if ready:
-        click_sid(ready[0])
-    s1 = state(c)
-    note('after collect', sid=ready[0] if ready else None, coins_before=before['coins'], coins=s1['coins'], paid=s1['paid'])
-    results['collect_paid'] = s1['coins'] > before['coins']
     waiting = c.eval('(mcity.state().modes.find(m=>m[2]===1 || m[2]===7)||[])[0]||null')
     if waiting:
         click_sid(waiting)
@@ -164,6 +156,17 @@ try:
     contract_mode = c.eval('(mcity.state().modes.find(m=>m[0]===%d)||[])[2]' % waiting) if waiting else None
     note('contract signed', sid=waiting, mode=contract_mode)
     results['contract_signed'] = contract_mode in (2, 4)
+    note('house modes', modes=c.eval('mcity.state().modes.map(m=>m[2])'))
+    c.eval('mcity.fastForward(10*60*1000), 0')
+    time.sleep(2.5)
+    note('house modes after 10 min', modes=c.eval('mcity.state().modes.map(m=>m[2])'))
+    ready = c.eval("mcity.state().modes.filter(m=>m[2]===5 && m[1].startsWith('houses')).map(m=>m[0])")
+    before = state(c)
+    if ready:
+        click_sid(ready[0])
+    s1 = state(c)
+    note('after collect', sid=ready[0] if ready else None, coins_before=before['coins'], coins=s1['coins'], paid=s1['paid'])
+    results['collect_paid'] = s1['coins'] > before['coins']
     s1 = state(c)
     time.sleep(1.5)
     close(proc, c)

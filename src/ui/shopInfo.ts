@@ -1,11 +1,10 @@
 import { ItemDefinition } from "../game/definitions.js";
 import { TextLookup, convertNumberToString, convertTimeToString, localeTimeUnits } from "../game/textFormat.js";
 
-// hud.swf symbol per item kind (ItemContentUnlocked.showInfoBox). Clubs have popup_info_box_club_*, but the only
-// club definition belongs to an A/B group that is not loaded, so no club reaches the shop.
+// hud.swf symbol per item kind (ItemContentUnlocked.showInfoBox).
 export function shopInfoSymbol(def: ItemDefinition): string | null {
   return def.kind === "house" ? "popup_info_box_" : def.kind === "commerce" ? "popup_info_box_commerce_"
-    : def.kind === "decoration" ? "popup_info_box_decoration_" : def.kind === "wonder" ? "popup_info_box_wonder_" : null;
+    : def.kind === "decoration" ? "popup_info_box_decoration_" : def.kind === "wonder" ? "popup_info_box_wonder_" : def.kind === "club" ? "popup_info_box_club_" : null;
 }
 
 // ShopMenuInfoWonder: WonderTypeDefinition.getTidDescription(target) with the income value; the clock tower has its
@@ -24,6 +23,13 @@ export function wonderDescriptionTid(def: ItemDefinition): string | null {
   return WONDER_TIDS[`${a.subtype}:${a.target}`] ?? WONDER_TIDS[a.subtype ?? ""] ?? null;
 }
 
+// ItemDefinition.getTidDescription: a wonder describes its effect, any other item has its own text.
+export function itemDescription(def: ItemDefinition, t: TextLookup): string {
+  if (def.kind !== "wonder") return t(`${def.tid}_DESCRIPTION`, "");
+  const tid = wonderDescriptionTid(def);
+  return tid ? t(tid, "").replace("%U", String(def.attributes.incomeValue ?? "")) : "";
+}
+
 // ShopMenuInfoHouse / ShopMenuInfoCommerce / ShopMenuInfoDeco.setUpBox: field name -> text.
 export function shopInfoTexts(def: ItemDefinition, t: TextLookup): Record<string, string> {
   const a = def.attributes;
@@ -36,14 +42,14 @@ export function shopInfoTexts(def: ItemDefinition, t: TextLookup): Record<string
   if (def.kind === "wonder") {
     out.Time = t("TID_SHOP_BUILD_TIME", "Build Time:");
     out.Time_Number = convertTimeToString(Number(a.constructionTime ?? 0) * 60_000, localeTimeUnits(t));
-    const tid = wonderDescriptionTid(def);
-    if (tid) out.Text = t(tid, "").replace("%U", String(a.incomeValue ?? ""));
+    const description = itemDescription(def, t);
+    if (description) out.Text = description;
   }
   if (def.kind === "house") {
     out.Time = t("TID_SHOP_BUILD_TIME", "Build Time:");
     out.Time_Number = convertTimeToString(Number(a.constructionTime ?? 0) * 60_000, localeTimeUnits(t), true);
   }
-  if (def.kind === "commerce" || def.kind === "decoration") {
+  if (def.kind === "commerce" || def.kind === "decoration" || def.kind === "club") {
     out.Influence_name = t("TID_SHOPE_INFO_INFLUENCE", "Influence:");
     // ItemDefinition.getInfluenceSideX/Y: the base plus influenceRatio * 2.
     out.Influence = `${def.baseCols + ratio}x${def.baseRows + ratio}`;

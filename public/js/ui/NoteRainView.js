@@ -33,6 +33,10 @@ export class NoteRainView {
     stop() {
         this.raining = false;
     }
+    destroy() {
+        cancelAnimationFrame(this.frame);
+        this.frame = 0;
+    }
     size(type) {
         const layout = this.layouts[NOTE_SYMBOLS[type]];
         const layer = layout && Object.values(layout.layers)[0];

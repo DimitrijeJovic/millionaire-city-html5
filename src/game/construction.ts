@@ -1,6 +1,8 @@
-import { ItemDefinition } from "./definitions.js";
+import { ItemDefinition, signsContracts } from "./definitions.js";
+import { UnlockRules, earlyUnlockPrice } from "./earlyUnlock.js";
 import { Mode, itemIncomeTimeMs } from "./economy.js";
-import { GameState, SavedItem } from "./gameState.js";
+import { GameState, ItemState, SavedItem } from "./gameState.js";
+import { FREE_MOVE_SKU } from "./gifts.js";
 import { MAP_COLS, MAP_ROWS, areaIndex, isInsideMap, relativeToTile, tileToRelative } from "./geometry.js";
 import { levelForExp } from "./progression.js";
 import { ExpansionPrice, ExpansionRule, PlotType, buyPlot, expansionPrice, plotsFromAreas } from "./expansions.js";
@@ -20,6 +22,7 @@ export function parseLevels(root: { _children?: Array<Record<string, unknown>> }
     .map(({ xpNeed, terrainPrice, timePrice }) => ({ xpNeed, terrainPrice, timePrice }));
 }
 
+export type InstantBuildError = "not_building" | "disconnected" | "coins";
 export type PlaceError = "same" | "not_movable" | "locked" | "outside" | "occupied" | "not_owned" | "needs_terrain" | "coins" | "cash" | "unknown";
 
 // settings.xml: destroyItemProfitPercentage and destroyTerrainProfitPercentage.
@@ -27,6 +30,21 @@ export interface DemolitionSettings {
   itemProfitPercentage: number;
   terrainProfitPercentage: number;
 }
+
+// What the original calls the value of an item (ItemDefinition.companyValue).
+export function itemValue(def: ItemDefinition): number {
+  return int(def.attributes.companyValue);
+}
+
+// CompanyMine.initItemAfterBuying: houses and clubs wait for a contract and shops start their first period.
+export function stateOfNewItem(sid: number, def: ItemDefinition, now: number): ItemState | undefined {
+  if (signsContracts(def)) return { mode: Mode.WaitingForContract, timeMs: 0, savedAt: now };
+  if (def.kind === "commerce") return { mode: Mode.Renting, timeMs: itemIncomeTimeMs(def), savedAt: now, cycle: `${sid}:shop:${now}` };
+  return undefined;
+}
+
+// unlockCondition of the items of other games: "cross_21".
+const CROSS_PROMOTION = "cross_";
 
 const key = (x: number, y: number) => `${x}:${y}`;
 const int = (v: string | undefined) => Math.trunc(Number(v ?? 0)) | 0;
@@ -40,7 +58,8 @@ export class Builder {
   private readonly solid: Set<string>;
 
   constructor(private readonly game: GameState, private readonly levels: LevelRow[], private readonly settings: DemolitionSettings,
-    solidTiles: Array<[number, number]> = [], private readonly expansions: ExpansionData = { rules: [], prices: [] }) {
+    solidTiles: Array<[number, number]> = [], private readonly expansions: ExpansionData = { rules: [], prices: [] },
+    private readonly unlockRules: UnlockRules = { price: [], levelsAhead: [], maxPrice: 0 }) {
     this.solid = new Set(solidTiles.map(([rx, ry]) => {
       const t = relativeToTile(rx, ry);
       return key(t.x, t.y);
@@ -60,17 +79,37 @@ export class Builder {
     return this.levels[this.level() - 1]?.terrainPrice ?? 0;
   }
 
-  // ItemDefinition.isLocked for the level and fan unlock conditions; cross-promotion items stay locked.
+  // ItemDefinition.isLocked. The items that other games of the publisher unlocked are open to everyone, because those
+  // games no longer exist.
   isLocked(def: ItemDefinition): boolean {
     const cond = def.attributes.unlockCondition ?? "level";
-    if (cond === "level") return this.level() < int(def.attributes.level);
+    if (cond === "level") return this.level() < int(def.attributes.level) && !this.data.unlocked.includes(def.sku);
     if (cond === "fan") return !this.data.profile.isFan;
-    return true;
+    return !cond.startsWith(CROSS_PROMOTION);
+  }
+
+  // Gold for an item that waits for a level, or null if it cannot be unlocked yet.
+  unlockPrice(def: ItemDefinition): number | null {
+    return this.isLocked(def) ? earlyUnlockPrice(this.unlockRules, def, this.level()) : null;
+  }
+
+  unlock(def: ItemDefinition): "unavailable" | "cash" | null {
+    const price = this.unlockPrice(def);
+    if (price === null) return "unavailable";
+    if (this.data.profile.cash < price) return "cash";
+    this.data.profile.cash -= price;
+    this.data.unlocked.push(def.sku);
+    return null;
+  }
+
+  // A city has one club of each kind.
+  private isSecondClub(def: ItemDefinition): boolean {
+    return def.kind === "club" && this.data.items.some((it) => it.sku === def.sku);
   }
 
   private occupied(): Map<string, number> {
     const out = new Map<string, number>();
-    for (const f of this.game.footprints()) {
+    for (const f of [...this.game.footprints(), ...this.game.rivalFootprints()]) {
       for (let dx = 0; dx < f.def.baseCols; dx++) for (let dy = 0; dy < f.def.baseRows; dy++) out.set(key(f.tileX + dx, f.tileY + dy), f.sid);
     }
     return out;
@@ -101,7 +140,7 @@ export class Builder {
   canPlace(sku: string, tx: number, ty: number): PlaceError | null {
     const def = this.game.defs.get(sku);
     if (!def) return "unknown";
-    if (this.isLocked(def)) return "locked";
+    if (this.isLocked(def) || this.isSecondClub(def)) return "locked";
     if (tx < 0 || ty < 0 || tx + def.baseCols > MAP_COLS || ty + def.baseRows > MAP_ROWS) return "outside";
     const occ = this.occupied();
     const roads = this.tileSet(this.data.roads);
@@ -128,8 +167,9 @@ export class Builder {
     const def = it && this.game.defs.get(it.sku);
     if (!it || !def || def.kind === "headquarters") return false;
     if (it.construction) return it.construction.timeMs > 0;
+    if (it.crew) return true;
     const mode = it.state?.mode;
-    if (def.kind === "house" || def.kind === "commerce") {
+    if (signsContracts(def) || def.kind === "commerce") {
       return mode === Mode.WaitingForContract || mode === Mode.Renting || mode === Mode.Abandoned;
     }
     return true;
@@ -187,7 +227,17 @@ export class Builder {
     const rel = tileToRelative(tx, ty);
     it.x = rel.x;
     it.y = rel.y;
+    this.game.mapChanged();
     return null;
+  }
+
+  // The same with a free move from the storage (ToolMove with a stored item), which is used up.
+  moveWithGift(sid: number, tx: number, ty: number): PlaceError | null {
+    const { storage } = this.data;
+    if (!storage.includes(FREE_MOVE_SKU)) return "unknown";
+    const err = this.move(sid, tx, ty, true);
+    if (err === null) storage.splice(storage.indexOf(FREE_MOVE_SKU), 1);
+    return err;
   }
 
   // ToolBuild.reportMouseUp skips the price check for items taken from storage; StorageManager.removeItem
@@ -207,6 +257,7 @@ export class Builder {
     const item: SavedItem = { sid, sku, x: rel.x, y: rel.y };
     this.completeState(item, def, now);
     this.data.items.push(item);
+    this.game.mapChanged();
     this.data.profile.companyValue += int(def.attributes.companyValue);
     return sid;
   }
@@ -220,17 +271,17 @@ export class Builder {
     const rel = tileToRelative(tx, ty);
     const minutes = Number(def.attributes.constructionTime ?? 0);
     const item: SavedItem = { sid, sku, x: rel.x, y: rel.y };
-    if (minutes > 0) item.construction = { timeMs: minutes * 60_000, savedAt: now };
+    if (this.game.crewOf(def)) item.crew = [];
+    else if (minutes > 0) item.construction = { timeMs: minutes * 60_000, savedAt: now };
     else this.completeState(item, def, now);
     this.data.items.push(item);
+    this.game.mapChanged();
     return sid;
   }
 
   private completeState(item: SavedItem, def: ItemDefinition, now: number): void {
-    if (def.kind === "house") item.state = { mode: Mode.WaitingForContract, timeMs: 0, savedAt: now };
-    else if (def.kind === "commerce") {
-      item.state = { mode: Mode.Renting, timeMs: itemIncomeTimeMs(def), savedAt: now, cycle: `${item.sid}:shop:${now}` };
-    }
+    const state = stateOfNewItem(item.sid, def, now);
+    if (state) item.state = state;
   }
 
   // StateOnConstruction counts down; NotificationConstructionEnd then waits for the player's click.
@@ -251,12 +302,40 @@ export class Builder {
     return it?.construction ? it.construction.timeMs : null;
   }
 
+  // StateOnConstructionOwner.isInstantBuildAllowed: time left to build and a road to the headquarters.
+  canInstantBuild(sid: number): boolean {
+    return (this.constructionLeftMs(sid) ?? 0) > 0 && this.game.isHqConnected(sid);
+  }
+
+  // RulesFacade.getInstantBuildPrice: the level's timePrice x minutes left x instantBuildFactor, truncated.
+  instantBuildPrice(sid: number, now: number): number | null {
+    this.advance(now);
+    const def = this.game.defs.get(this.game.item(sid)?.sku ?? "");
+    const leftMs = this.constructionLeftMs(sid);
+    if (!def || leftMs === null) return null;
+    const timePrice = this.levels[this.level() - 1]?.timePrice ?? 0;
+    return Math.trunc(timePrice * (leftMs / 60_000) * (Number(def.attributes.instantBuildFactor ?? 0) || 0));
+  }
+
+  // StateOnConstructionOwner.instantBuildCash: pays the price of the time still left and ends the timer; the site then
+  // waits for the finishing click like any other.
+  instantBuild(sid: number, now: number): InstantBuildError | null {
+    const price = this.instantBuildPrice(sid, now);
+    if (price === null || !this.constructionLeftMs(sid)) return "not_building";
+    if (!this.game.isHqConnected(sid)) return "disconnected";
+    if (this.data.profile.coins < price) return "coins";
+    this.data.profile.coins -= price;
+    (this.game.item(sid) as SavedItem).construction = { timeMs: 0, savedAt: now };
+    return null;
+  }
+
   finishConstruction(sid: number, now: number): boolean {
     this.advance(now);
     const it = this.game.item(sid) as SavedItem | undefined;
     const def = it && this.game.defs.get(it.sku);
     if (!it || !def || !it.construction || it.construction.timeMs > 0) return false;
     delete it.construction;
+    this.game.mapChanged();
     this.completeState(it, def, now);
     this.data.profile.exp += int(def.attributes.exp);
     this.data.profile.companyValue += int(def.attributes.companyValue);
@@ -295,6 +374,12 @@ export class Builder {
     return refund;
   }
 
+  // Whether the tile is a road or an empty plot.
+  isPainted(tx: number, ty: number): boolean {
+    if (this.occupied().has(key(tx, ty))) return false;
+    return this.tileSet(this.data.terrain).has(key(tx, ty)) || this.tileSet(this.data.roads).has(key(tx, ty));
+  }
+
   // Map.roadTileBuild: roads are free and replace a plot on the same tile (refunded as a plot removal).
   canBuildRoad(tx: number, ty: number): boolean {
     return this.isAreaOwned(tx, ty) && !this.occupied().has(key(tx, ty)) && !this.tileSet(this.data.roads).has(key(tx, ty)) &&
@@ -306,6 +391,7 @@ export class Builder {
     if (this.tileSet(this.data.terrain).has(key(tx, ty))) this.removeTerrain(tx, ty);
     const r = tileToRelative(tx, ty);
     this.data.roads.push([r.x, r.y]);
+    this.game.mapChanged();
     return true;
   }
 
@@ -314,11 +400,11 @@ export class Builder {
     const i = this.data.roads.findIndex(([x, y]) => x === r.x && y === r.y);
     if (i < 0) return false;
     this.data.roads.splice(i, 1);
+    this.game.mapChanged();
     return true;
   }
 
-  // RulesFacade.settingsGetDestroyItemProfit: value x destroyItemProfitPercentage / 100, truncated.
-  // RulesFacade.settingsGetDestroyItemProfit: the item's value times destroyItemProfitPercentage / 100.
+  // RulesFacade.settingsGetDestroyItemProfit: the item's value times destroyItemProfitPercentage / 100, truncated.
   demolishRefund(sid: number): number | null {
     const it = this.data.items.find((x) => x.sid === sid);
     const def = it ? this.game.defs.get(it.sku) : undefined;
@@ -332,6 +418,7 @@ export class Builder {
     const i = this.data.items.findIndex((it) => it.sid === sid);
     const value = int(this.game.defs.get(this.data.items[i].sku)!.attributes.companyValue);
     this.data.items.splice(i, 1);
+    this.game.mapChanged();
     this.data.profile.coins += refund;
     this.data.profile.companyValue -= value;
     return refund;

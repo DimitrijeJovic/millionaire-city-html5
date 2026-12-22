@@ -1,6 +1,7 @@
+import { signsContracts } from "./definitions.js";
 // ItemDefinition.NAME_TYPES, indexed by item type.
 const NAME_TYPES = {
-    house: "Houses", commerce: "Commerces", decoration: "Decorations", wonder: "Wonders",
+    house: "Houses", commerce: "Commerces", decoration: "Decorations", wonder: "Wonders", club: "Clubs",
 };
 // ItemObject.registerEvent: <type>+nameType, <type>+nameType_subtype for each subtype, <type>+sku.
 export function itemEvents(type, def) {
@@ -14,11 +15,11 @@ export function itemEvents(type, def) {
     out.push([type, def.sku]);
     return out;
 }
-// StateOnRent.onIncome: houses add nameType%<contract time sku>; both register nameType and sku.
+// StateOnRent.onIncome: houses and clubs add nameType%<contract time sku>; all register nameType and sku.
 export function collectEvents(def, contractIncomeTime) {
     const nameType = NAME_TYPES[def.kind] ?? "";
     const out = [];
-    if (def.kind === "house" && contractIncomeTime !== null)
+    if (signsContracts(def) && contractIncomeTime !== null)
         out.push(["collect", `${nameType}%${contractIncomeTime}`]);
     out.push(["collect", nameType], ["collect", def.sku]);
     return out;

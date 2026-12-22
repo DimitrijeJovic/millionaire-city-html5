@@ -7,16 +7,20 @@ import { fileURLToPath } from "node:url";
 const pub = fileURLToPath(new URL("../public/", import.meta.url));
 const groups = [
   {
-    files: ["assets/manifest.json", "assets/rules/XPTable.json", "assets/rules/settings.json"],
+    files: ["assets/manifest.json", "assets/atlas/no_road.json", "assets/atlas/collectables.json", "assets/atlas/daily_bonus.json", "assets/atlas/starter.json", "assets/rules/XPTable.json", "assets/rules/settings.json"],
     how: '  python -I tools/build_assets.py --source "<path to the original Datas directory>" --all-items',
+    section: "Preparing the Game Assets",
+  },
+  {
+    files: ["assets/sounds/ui_click.wav", "assets/sounds/plane_flyby.wav"],
+    how: '  node tools/render_sounds.mjs --studio "<path to the audition studio>"',
     section: "Preparing the Game Assets",
   },
   {
     files: ["data/city.json", "data/npc_advisor.json", "data/npc_boss.json"],
     how:
       '  python -I tools/convert_save.py "<copy of mcity.sqlite>" public/data/city.json\n' +
-      '  python -I tools/convert_universe_xml.py "<Datas>/userData/universeAdvisorCity.xml" public/data/npc_advisor.json\n' +
-      '  python -I tools/convert_universe_xml.py "<Datas>/userData/universeAdvisorCity1_AbuDabhi.xml" public/data/npc_boss.json',
+      '  node tools/convert_npc_layouts.mjs "<path to the original apps/server/dist>"',
     section: "Preparing the City Data",
   },
 ];

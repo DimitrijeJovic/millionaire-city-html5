@@ -3,7 +3,7 @@
 export interface PanelLayer { frame: string; x: number; y: number; w: number; h: number }
 export interface PanelField {
   layer: string; path: string; box_px: [number, number, number, number]; font: string; size_px: number; color: string;
-  align: string; filters: Array<{ type: string; color?: number[]; blur_x?: number }>; text: string;
+  align: string; alpha?: number; filters: Array<{ type: string; color?: number[]; blur_x?: number }>; text: string;
   multiline?: boolean; word_wrap?: boolean;
   // Rotated or skewed fields: unrotated bounds and the world matrix [a, b, c, d, tx, ty] (px).
   local_px?: [number, number, number, number]; matrix?: [number, number, number, number, number, number];
@@ -23,6 +23,13 @@ export class UiFrames {
     for (const t of atlas.textures) for (const fr of t.frames) this.frames.set(fr.filename, { img: base + t.image, f: fr.frame, size: t.size });
   }
 
+  // The picture as a one-colour shape.
+  applySilhouette(el: HTMLElement, name: string, color: string): void {
+    if (!this.apply(el, name)) return;
+    const { backgroundImage, backgroundSize, backgroundPosition } = el.style;
+    Object.assign(el.style, { maskImage: backgroundImage, maskSize: backgroundSize, maskPosition: backgroundPosition, backgroundImage: "none", backgroundColor: color });
+  }
+
   // Atlas pages are rendered at 2x; CSS shows them at layout size.
   apply(el: HTMLElement, name: string): boolean {
     const fr = this.frames.get(name);
@@ -36,15 +43,18 @@ export class UiFrames {
   }
 }
 
-export function textShadow(filters: PanelField["filters"]): string {
+export function textShadow(filters: PanelField["filters"], color?: string): string {
   const f = filters.find((x) => x.type === "dropshadow" || x.type === "glow");
   if (!f?.color) return "";
-  const c = `rgb(${f.color.slice(0, 3).join(",")})`;
+  const c = color ?? `rgb(${f.color.slice(0, 3).join(",")})`;
   const r = Math.max(1, (f.blur_x ?? 2) / 2);
   return [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([x, y]) => `${x * r}px ${y * r}px ${r}px ${c}`).join(",");
 }
 
 const MIN_FONT_SIZE = 10;
+// TabButton.select: the DownState frame and the shadow of its caption.
+const TAB_DOWN_FRAME = 3;
+const ACTIVE_TAB_SHADOW = "#2b428a";
 
 export class SwfPanel {
   readonly root: HTMLDivElement;
@@ -54,6 +64,7 @@ export class SwfPanel {
   private selected = new Set<string>();
   private disabled = new Set<string>();
   private resting = new Map<string, number>();
+  private activeTabs = new Set<string>();
   readonly minX: number;
   readonly minY: number;
   // Bounds of the drawn layers in the symbol's coordinates: [x0, y0, x1, y1].
@@ -98,7 +109,7 @@ export class SwfPanel {
         Object.assign(el.style, { left: `${-this.minX}px`, top: `${-this.minY}px`, width: `${lw}px`, height: `${lh}px`, lineHeight: `${lh}px`,
           transformOrigin: "0 0", transform: `matrix(${a}, ${b}, ${c}, ${d}, ${tx}, ${ty}) translate(${lx}px, ${ly}px)` });
       }
-      if (f.multiline || f.word_wrap) Object.assign(el.style, { whiteSpace: "normal", lineHeight: "1.15" });
+      if (f.multiline || f.word_wrap) Object.assign(el.style, { whiteSpace: "pre-line", lineHeight: "1.15" });
       this.root.append(el);
       this.texts.set(f.path, el);
       this.sizes.set(f.path, f.size_px);
@@ -115,6 +126,48 @@ export class SwfPanel {
   placeChild(child: SwfPanel, at: [number, number]): void {
     child.root.style.left = `${at[0] - this.minX + child.minX}px`;
     child.root.style.top = `${at[1] - this.minY + child.minY}px`;
+  }
+
+  // Adds another panel at `at`, below the named text or layer if one is given.
+  insert(child: SwfPanel, at: [number, number], below?: string): void {
+    this.placeChild(child, at);
+    const next = below === undefined ? undefined : this.texts.get(below) ?? this.layers.get(below);
+    this.root.insertBefore(child.root, next ?? null);
+  }
+
+  // Moves a layer and its texts above everything else in the panel.
+  raise(name: string): void {
+    const el = this.layers.get(name);
+    if (!el) return;
+    this.root.append(el, ...this.textsOf(name));
+  }
+
+  // Moves a layer and its texts sideways.
+  shift(name: string, dx: number): void {
+    for (const el of [this.layers.get(name), ...this.textsOf(name)]) if (el) el.style.translate = `${dx}px 0`;
+  }
+
+  // Puts texts below a layer and cuts them off at `box`, as a mask of the symbol does.
+  maskTexts(paths: string[], box: [number, number, number, number], below: string): void {
+    const mask = document.createElement("div");
+    const [x, y] = [box[0] - this.minX, box[1] - this.minY];
+    Object.assign(mask.style, { position: "absolute", overflow: "hidden", left: `${x}px`, top: `${y}px`, width: `${box[2]}px`, height: `${box[3]}px` });
+    for (const path of paths) {
+      const el = this.texts.get(path);
+      if (!el) continue;
+      Object.assign(el.style, { left: `${parseFloat(el.style.left) - x}px`, top: `${parseFloat(el.style.top) - y}px` });
+      mask.append(el);
+    }
+    this.root.insertBefore(mask, this.layers.get(below) ?? null);
+  }
+
+  // FiltersManager.setInk with a full amount.
+  setSilhouette(color: string): void {
+    for (const [name, el] of this.layers) this.ui.applySilhouette(el, this.layout.layers[name].frame, color);
+  }
+
+  private textsOf(layer: string): HTMLElement[] {
+    return this.layout.text_fields.filter((f) => f.layer === layer).flatMap((f) => this.texts.get(f.path) ?? []);
   }
 
   textElement(path: string): HTMLElement | undefined {
@@ -167,6 +220,8 @@ export class SwfPanel {
     el.classList.add("swf-button");
     const show = (frame: number | null) => {
       if (this.disabled.has(name)) frame = 4;
+      // TabButton.rollover and rollout leave the active tab as it is.
+      else if (this.activeTabs.has(name)) frame = TAB_DOWN_FRAME;
       else if (frame === null && this.resting.has(name)) frame = this.resting.get(name)!;
       const f = frame === null ? undefined : this.stateFrame(name, frame);
       const sel = this.selected.has(name) ? this.selectFrame(name) : undefined;
@@ -191,10 +246,11 @@ export class SwfPanel {
     (el as HTMLElement & { refresh?: () => void }).refresh = () => show(null);
   }
 
-  // Shows another exported frame (<name>@<frame>) of a clip that is not a button, e.g. the gold bar of a price.
+  // Shows another exported frame (<name>@<frame>, or the layer itself for frame 1) of a clip that is not a button, e.g.
+  // the gold bar of a price.
   showFrame(name: string, frame: number): void {
     const el = this.layers.get(name);
-    const l = this.layout.layers[`${name}@${frame}`];
+    const l = this.layout.layers[frame === 1 ? name : `${name}@${frame}`];
     if (!el || !l) return;
     this.ui.apply(el, l.frame);
     el.style.left = `${l.x - this.minX}px`;
@@ -205,6 +261,15 @@ export class SwfPanel {
   setSelectedFrame(name: string, frame: number | null): void {
     if (frame === null) this.resting.delete(name);
     else this.resting.set(name, frame);
+    (this.layers.get(name) as (HTMLElement & { refresh?: () => void }) | undefined)?.refresh?.();
+  }
+
+  setActiveTab(name: string, on: boolean): void {
+    if (on) this.activeTabs.add(name);
+    else this.activeTabs.delete(name);
+    for (const f of this.layout.text_fields) {
+      if (f.layer === name) this.texts.get(f.path)!.style.textShadow = textShadow(f.filters, on ? ACTIVE_TAB_SHADOW : undefined);
+    }
     (this.layers.get(name) as (HTMLElement & { refresh?: () => void }) | undefined)?.refresh?.();
   }
 

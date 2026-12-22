@@ -3,8 +3,7 @@ import { shopPriceLabel } from "../game/shop.js";
 import { TextLookup, convertNumberToString } from "../game/textFormat.js";
 import { PanelLayout, SwfPanel, UiFrames } from "./SwfPanel.js";
 
-
-function centred(host: HTMLElement, panel: SwfPanel): void {
+export function centred(host: HTMLElement, panel: SwfPanel): void {
   panel.root.style.left = `${panel.minX}px`;
   panel.root.style.top = `${panel.minY}px`;
   host.replaceChildren(panel.root);
@@ -116,13 +115,73 @@ export function showConfirmDestroy(host: HTMLElement, layout: PanelLayout, ui: U
   centred(host, p);
 }
 
-// PopupConfirm for a contract the player cannot pay. The original first offers to exchange Gold Bars
-// (startExchangeGold) and otherwise Facebook Credits (startAskForHelpFBCredits); neither is available here, so this is
-// the variant without a payment (startNoAction): TID_NO_CASH_TITLE, TID_NO_CASH_BODY_FAKE_FBC and the close button.
-export function showNoCashPopup(host: HTMLElement, layout: PanelLayout, ui: UiFrames, text: TextLookup): void {
-  const p = new SwfPanel(layout, ui, new Set(["button_1", "button_2", "button_3"]));
+// Puts the green button of the popup's SWF in one of its button slots, as the original does with DynamicButton.
+function addGreenButton(panel: SwfPanel, layout: PanelLayout, slot: string, button: PanelLayout, ui: UiFrames, label: string,
+  onClick: () => void): void {
+  const b = new SwfPanel(button, ui);
+  b.setText("ButtonText/Caption", label, true);
+  b.makeButton("ButtonText", onClick);
+  inset(panel, layout.origins?.[slot] ?? [0, 0], b);
+}
+
+const CONFIRM_SLOTS = new Set(["button_1", "button_2", "button_3"]);
+
+// PopupConfirm.startNoAction without enough gold: TID_NO_CASH_BODY_FAKE_FBC, closed by the green button or the cross.
+export function showNoCashPopup(host: HTMLElement, layouts: Record<string, PanelLayout>, ui: UiFrames, text: TextLookup): void {
+  const p = new SwfPanel(layouts.popup_confirm, ui, CONFIRM_SLOTS);
   p.setText("title", text("TID_NO_CASH_TITLE", "Not Enough Cash"), true);
   p.setText("text", text("TID_NO_CASH_BODY_FAKE_FBC", "You don't have enough cash to buy this."));
+  addGreenButton(p, layouts.popup_confirm, "button_2", layouts.button_green, ui, text("TID_INVEST_POST1_TARGET", "Accept"), () => close(host));
+  p.makeButton("button_close", () => close(host));
+  centred(host, p);
+}
+
+export const dollars = (text: TextLookup, n: number) => text("TID_COIN_SYMBOL", "$") + convertNumberToString(n, null, 0);
+
+// PopupConfirm.startExchangeGold: `gold` bars for the `coins` missing from a price.
+export function showExchangePopup(host: HTMLElement, layouts: Record<string, PanelLayout>, ui: UiFrames, text: TextLookup,
+  offer: { gold: number; coins: number }, accept: () => void, cancel: () => void): void {
+  const p = new SwfPanel(layouts.popup_confirm, ui, CONFIRM_SLOTS);
+  p.setText("title", text("TID_NO_CASH_TITLE", "Not Enough Cash"), true);
+  colouredText(p.textElement("text")!, text("TID_NOT_ENOUGH_CASH", "Exchange %U Gold Bars for %U1?")
+    .replace("%U1", dollars(text, offer.coins)).replace("%U", String(offer.gold)));
+  addGreenButton(p, layouts.popup_confirm, "button_2", layouts.button_green, ui, text("TID_EXCHANGE_POPUP_BUTTON_EXCHANGE", "Exchange"), () => {
+    close(host);
+    accept();
+  });
+  p.makeButton("button_close", () => {
+    close(host);
+    cancel();
+  });
+  centred(host, p);
+}
+
+// What the player lacks: gold for a price in gold, or gold that would replace the missing dollars.
+export type GoldShortage = { missingGold: number } | { gold: number; coins: number; ownedGold: number };
+
+// PopupConfirm.startNoEnoughGold. Its "add gold" button opened the original's payment page and is left out.
+export function showNoGoldPopup(host: HTMLElement, layouts: Record<string, PanelLayout>, ui: UiFrames, text: TextLookup, shortage: GoldShortage): void {
+  const body = "missingGold" in shortage
+    ? text("TID_NOT_ENOUGH_GOLD", "You need %U1 more Gold Bars to get this item").replace("%U1", String(shortage.missingGold))
+    : text("TID_NOT_ENOUGH_CASH_AND_GOLD", "%U costs %U1 Gold Bars, but you only have %U2.")
+      .replace("%U1", String(shortage.gold)).replace("%U2", String(shortage.ownedGold)).replace("%U", dollars(text, shortage.coins));
+  const p = new SwfPanel(layouts.popup_confirm, ui, CONFIRM_SLOTS);
+  p.setText("title", text("TID_NO_GOLD_TITLE", "Not Enough Gold"), true);
+  colouredText(p.textElement("text")!, body);
+  p.makeButton("button_close", () => close(host));
+  centred(host, p);
+}
+
+// PopupTradeBox (TYPE_INSTANT_BUILD and TYPE_BUY): the price and a green Yes button.
+export function showTradePopup(host: HTMLElement, layouts: Record<string, PanelLayout>, ui: UiFrames, text: TextLookup,
+  title: string, price: number, accept: () => void): void {
+  const p = new SwfPanel(layouts.popup_confirm_buy, ui, CONFIRM_SLOTS);
+  p.setText("title", title, true);
+  p.setText("text", dollars(text, price), true);
+  addGreenButton(p, layouts.popup_confirm_buy, "button_1", layouts.button_green_buy, ui, text("TID_BUTTON_YES", "Yes"), () => {
+    close(host);
+    accept();
+  });
   p.makeButton("button_close", () => close(host));
   centred(host, p);
 }

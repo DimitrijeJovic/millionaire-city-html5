@@ -1,4 +1,4 @@
-import { ServiceOffer, ServiceSku, ServicesData, canBuy, offerAvailable } from "../game/services.js";
+import { ServiceOffer, ServiceSku, ServicesData, canBuy, goldPrice, offerAvailable } from "../game/services.js";
 import { TextLookup, convertTimeToString, localeTimeUnits } from "../game/textFormat.js";
 import { colouredText } from "./CityPopups.js";
 import { PanelLayout, SwfPanel, UiFrames } from "./SwfPanel.js";
@@ -47,44 +47,50 @@ function close(host: HTMLElement): void {
 
 // PopupRentMoneyCollector / PopupMultiContract: one ItemService box per offer in box_01..box_05. A box shows the
 // duration, the gold price or "Free Trial", "Special Offer" on the first (longest) offer, and "Available in ..."
-// while a trial is waiting (popup_*_box_cash_locked).
+// while a trial is waiting (popup_*_box_cash_locked). A renewal has its own box with the usual price above the lower one.
+// `closed` runs whichever way the popup is left.
 export function showServicePopup(host: HTMLElement, layouts: Record<string, PanelLayout>, ui: UiFrames, text: TextLookup,
-  sku: ServiceSku, offers: ServiceOffer[], data: ServicesData, wallet: () => { cash: number; coins: number }, now: number,
-  buy: (offer: ServiceOffer) => void, noGold: () => void): void {
+  sku: ServiceSku, offers: ServiceOffer[], data: ServicesData, wallet: () => { cash: number; coins: number }, now: () => number,
+  buy: (offer: ServiceOffer) => void, noGold: () => void, closed: () => void = () => undefined): void {
   const collector = sku === "moneyCollector";
   const L = layouts[collector ? "PopupRentMoneyCollector" : "popup_contract"];
   const p = new SwfPanel(L, ui, new Set(["box_01", "box_02", "box_03", "box_04", "box_05"]));
   p.setText("Caption", collector ? text("TID_POPUP_RENT_COLLECTOR_TITLE", "Contract Rent Collector") : text("TID_POPUP_MULTI_CONTRACT_TITLE", "Select Contractor"), true);
-  p.makeButton("mClose", () => close(host));
+  p.makeButton("mClose", () => {
+    close(host);
+    closed();
+  });
   const u = localeTimeUnits(text);
   offers.slice(0, 5).forEach((o, i) => {
     const at = L.origins?.[`box_0${i + 1}`];
     if (!at) return;
-    const available = offerAvailable(data, o, now);
-    const name = collector ? (available ? "popup_collect_box_cash" : "popup_collect_box_cash_locked")
-      : available ? "popup_contract_box" : "popup_contract_box_cash_locked";
+    const available = offerAvailable(data, o, now());
+    const free = o.priceCash === 0 && o.priceCoins === 0;
+    const renewal = data[sku].renewal && !free;
+    const kind = collector ? "popup_collect_box" : "popup_contract_box";
+    const name = !available ? `${kind}_cash_locked` : renewal ? `${kind}_offer` : collector ? `${kind}_cash` : kind;
     const boxLayout = layouts[name];
     const b = new SwfPanel(boxLayout, ui, new Set(o.contractId > 0 ? ["best"] : []));
     p.placeChild(b, at);
     b.root.classList.add("service-box");
     b.setText("ContractButton/ButtonText/Caption", text("TID_BUTTON_CONTRACT", "Contract"), true);
     if (!available) {
-      const wait = (data[o.sku].waitUntil[String(o.contractId)] ?? now) - now;
+      const wait = Math.max(0, (data[o.sku].waitUntil[String(o.contractId)] ?? 0) - now());
       b.setText("TopText", text("TID_AVAILABLE_IN", "Available in %U").replace("%U", convertTimeToString(wait, u, true)), true);
       b.setDisabled("ContractButton", true);
     } else {
       b.setText("days", convertTimeToString(o.hours * 3_600_000, u, true), true);
       // ItemService keeps the badge text's rotation and size (it only changes them for fonts that are replaced).
       b.setText("best/best", text("TID_GEN_SPECIALOFFER", "Special Offer"));
-      const free = o.priceCash === 0 && o.priceCoins === 0;
-      b.setText("mPrize", free ? "" : String(o.priceCash || o.priceCoins), true);
+      b.setText("mPrize", free ? "" : String(goldPrice(data, o) || o.priceCoins), true);
+      if (renewal) b.setText("mPrize_old", String(o.priceCash), true);
       b.setText("trial", free ? text("TID_FREE_TRIAL", "Free Trial") : "", true);
       b.setVisible("gold", !free);
       // gold@2 is the gold bar shown for prices in gold (ItemService: gold.gotoAndStop(2) when priceCash > 0).
       if (o.priceCash > 0) b.showFrame("gold", 2);
       b.makeButton("ContractButton", () => {
         const w = wallet();
-        const refusal = canBuy(data, o, Date.now(), w.cash, w.coins);
+        const refusal = canBuy(data, o, now(), w.cash, w.coins);
         if (refusal === "no_gold" || refusal === "no_coins") {
           noGold();
           return;
@@ -92,6 +98,7 @@ export function showServicePopup(host: HTMLElement, layouts: Record<string, Pane
         if (refusal) return;
         close(host);
         buy(o);
+        closed();
       });
     }
     p.root.append(b.root);

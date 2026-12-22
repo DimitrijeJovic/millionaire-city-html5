@@ -2,7 +2,14 @@ import { mapInfoAnchor, mapInfoView } from "../game/mapInfo.js";
 import { SwfPanel } from "./SwfPanel.js";
 // DCFillBar.MIN_WIDTH, in the bar clip's own units.
 const BAR_MIN_WIDTH = 1;
-// InfoBoxHouse / InfoBoxCommerce on the map. InfoBox.show tweens the box from scale 0.2 and alpha 0 in 0.35 s
+const BAR_GLOSS = "FillBar/#123";
+const RED = "#ff0000";
+function symbolOf(kind, side) {
+    if (kind === "disconnected")
+        return `popup_info_house_${side}_empty`;
+    return kind === "decoration" ? `popup_info_decorations_${side}` : `popup_info_${kind}_${side}`;
+}
+// The info box of an item on the map. InfoBox.show tweens the box from scale 0.2 and alpha 0 in 0.35 s
 // (Back.easeOut); close tweens back in 0.25 s. The tween lengths live in game.css (.map-info).
 export class MapInfoBox {
     constructor(host, layouts, ui, text) {
@@ -18,10 +25,10 @@ export class MapInfoBox {
         return this.panel !== null;
     }
     show(d, item) {
-        const right = this.layouts[`popup_info_${d.kind}_right`];
+        const right = this.layouts[symbolOf(d.kind, "right")];
         const width = Math.max(...Object.values(right.layers).map((l) => l.x + l.w));
         const at = mapInfoAnchor(item, width, window.innerWidth);
-        const key = `${d.kind}_${at.side}`;
+        const key = symbolOf(d.kind, at.side);
         if (this.key !== key) {
             this.remove();
             this.build(key);
@@ -38,7 +45,13 @@ export class MapInfoBox {
             return;
         const view = mapInfoView(d, this.text);
         for (const [path, value] of Object.entries(view.texts))
-            p.setText(path, value, true);
+            p.setText(path, value, path !== "Text");
+        if (view.redPrefix) {
+            const red = document.createElement("span");
+            red.style.color = RED;
+            red.textContent = view.redPrefix;
+            p.textElement("Text")?.prepend(red);
+        }
         for (const f of p.layout.text_fields) {
             const el = p.textElement(f.path);
             if (el)
@@ -66,24 +79,31 @@ export class MapInfoBox {
         window.setTimeout(() => el.remove(), 250);
     }
     build(key) {
-        const layout = this.layouts[`popup_info_${key}`];
+        const layout = this.layouts[key];
         const p = new SwfPanel(layout, this.ui);
         p.root.classList.add("map-info");
         p.root.style.transformOrigin = `${-p.minX}px ${-p.minY}px`;
         const bar = layout.layers["FillBar/bar"];
         const frame = p.layer("FillBar");
         if (bar && frame) {
-            const el = document.createElement("div");
-            el.className = "swf-layer map-info-bar";
-            this.ui.apply(el, bar.frame);
-            el.style.left = `${bar.x - p.minX}px`;
-            el.style.top = `${bar.y - p.minY}px`;
-            frame.after(el);
-            this.bar = el;
+            this.bar = this.layerElement(p, bar);
+            this.bar.classList.add("map-info-bar");
+            frame.after(this.bar);
+            const gloss = layout.layers[BAR_GLOSS];
+            if (gloss)
+                this.bar.after(this.layerElement(p, gloss));
         }
         this.host.append(p.root);
         this.panel = p;
         this.key = key;
+    }
+    layerElement(p, layer) {
+        const el = document.createElement("div");
+        el.className = "swf-layer";
+        this.ui.apply(el, layer.frame);
+        el.style.left = `${layer.x - p.minX}px`;
+        el.style.top = `${layer.y - p.minY}px`;
+        return el;
     }
     remove() {
         this.panel?.root.remove();

@@ -3,9 +3,14 @@ const SOURCES = [
     ["commerceDefinitions.json", "commerce"],
     ["decorationDefinitions.json", "decoration"],
     ["wonderDefinitions.json", "wonder"],
+    ["clubDefinitions.json", "club"],
 ];
 export function definitionFiles() {
     return SOURCES.map(([file]) => file);
+}
+// Items that earn money from signed contracts.
+export function signsContracts(def) {
+    return def.kind === "house" || def.kind === "club";
 }
 function attributesOf(node) {
     const out = {};

@@ -68,14 +68,18 @@ class Browser:
         shutil.rmtree(self.profile, ignore_errors=True)
 
 
-def rasterize(browser, export_dir, out_dir, scale, page):
+def rasterize(browser, export_dir, out_dir, scale, page, only=None):
+    """only: frame indices to render; every frame when omitted."""
     meta = json.load(open(os.path.join(export_dir, page[:-5] + '.json')))
     w, h = meta['canvas_px']
     os.makedirs(out_dir, exist_ok=True)
     files = []
     for start, count, html in meta.get('pages') or [[0, meta['frames'], page]]:
+        wanted = [f for f in range(start, start + count) if only is None or f in only]
+        if not wanted:
+            continue
         browser.open(os.path.join(export_dir, html), w, h)
-        for f in range(start, start + count):
+        for f in wanted:
             name = '%s_%03d.png' % (meta['symbol'], f)
             open(os.path.join(out_dir, name), 'wb').write(browser.shot(f, w, h, scale))
             files.append(name)

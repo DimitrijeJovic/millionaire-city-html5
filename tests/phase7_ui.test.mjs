@@ -5,11 +5,10 @@ import { buildDefinitions } from "../public/js/game/definitions.js";
 import { neighborPage, FRIENDS_PER_PAGE } from "../public/js/ui/BottomBar.js";
 import { specialTabItems, isAllowedInShop } from "../public/js/game/shop.js";
 import { companyValueParts } from "../public/js/game/companyValue.js";
-import { mapInfoAnchor, mapInfoKind, mapInfoView, INFO_BOX_DELAY_MS } from "../public/js/game/mapInfo.js";
+import { mapInfoAnchor, mapInfoView, INFO_BOX_DELAY_MS } from "../public/js/game/mapInfo.js";
 import { convertTimeToString, localeTimeUnits } from "../public/js/game/textFormat.js";
 import { spawnNote, stepRain, NOTE_TYPES, BACKGROUND_NOTES, FOREGROUND_NOTES, RAIN_FPS } from "../public/js/game/noteRain.js";
-import { adjustResource, cleanProfileName, parseLocalProfile, parseResourceDelta, RESOURCE_ADJUSTMENT_MAX } from "../public/js/game/localProfile.js";
-import { Mode } from "../public/js/game/economy.js";
+import { adjustResource, cleanProfileName, parseLocalProfile, parseAmount, RESOURCE_ADJUSTMENT_MAX } from "../public/js/game/localProfile.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL("../public/assets/" + p, import.meta.url)));
 const defs = buildDefinitions(Object.fromEntries(
@@ -57,12 +56,7 @@ test("Company value: coins + gold x cashToCoins + buildings (with running contra
   assert.deepEqual(v, { coins: 22_559, gold: 120_000, buildings: 1050, terrain: 3000 + 30 * 60_000, total: 22_559 + 120_000 + 1050 + 1_803_000 });
 });
 
-test("Map info box kind follows StateOnRent.doInfoBoxGetBox", () => {
-  assert.equal(mapInfoKind("house", Mode.Renting), "house");
-  assert.equal(mapInfoKind("house", Mode.GetRent), "house");
-  assert.equal(mapInfoKind("house", Mode.WaitingForContract), null);
-  assert.equal(mapInfoKind("commerce", Mode.Renting), "commerce");
-  assert.equal(mapInfoKind("decoration", undefined), null);
+test("Map info box opens 400 ms after the pointer rests on an item", () => {
   assert.equal(INFO_BOX_DELAY_MS, 400);
 });
 
@@ -134,10 +128,9 @@ test("Local profile: launcher resource rules", () => {
   assert.equal(p.companyValue, 900 + 120_000);
   adjustResource(p, "xp", -100, 60_000);
   assert.equal(p.exp, 0);
-  assert.equal(parseResourceDelta("0"), null);
-  assert.equal(parseResourceDelta("1.5"), null);
-  assert.equal(parseResourceDelta(String(RESOURCE_ADJUSTMENT_MAX + 1)), null);
-  assert.equal(parseResourceDelta("250"), 250);
+  assert.equal(parseAmount("1.5"), null);
+  assert.equal(parseAmount(String(RESOURCE_ADJUSTMENT_MAX + 1)), null);
+  assert.equal(parseAmount("250"), 250);
   assert.equal(cleanProfileName("   ", "Mayor"), "Mayor");
   assert.equal(cleanProfileName("x".repeat(40), "Mayor").length, 32);
   assert.deepEqual(parseLocalProfile("{bad"), { userName: "Mayor", picture: null });

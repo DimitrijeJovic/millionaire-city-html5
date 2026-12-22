@@ -87,7 +87,8 @@ export class Missions {
   private readonly conditionsByEvent = new Map<string, number[]>();
   private readonly tracked = new Set<string>();
 
-  constructor(readonly rules: MissionRule[], readonly save: MissionSave) {
+  // PollManager.registerEvent and the missions themselves do nothing until the tutorial has ended (`isOpen`).
+  constructor(readonly rules: MissionRule[], readonly save: MissionSave, private readonly isOpen: () => boolean = () => true) {
     for (const r of rules) {
       this.bySku.set(r.sku, r);
       this.tracked.add(r.eventSku);
@@ -106,7 +107,7 @@ export class Missions {
   // PollManager.registerEvent: only events some mission listens to are counted.
   register(type: string, parameter = ""): boolean {
     const key = type + parameter;
-    if (!this.tracked.has(key) || this.conditionsByEvent.has(key)) return false;
+    if (!this.isOpen() || !this.tracked.has(key) || this.conditionsByEvent.has(key)) return false;
     this.save.counts[key] = (this.save.counts[key] ?? 0) + 1;
     return true;
   }
@@ -115,7 +116,7 @@ export class Missions {
   check(type: string, parameter: string, value: number): boolean {
     const key = type + parameter;
     const conditions = this.conditionsByEvent.get(key);
-    if (!conditions) return false;
+    if (!conditions || !this.isOpen()) return false;
     let count = this.save.counts[key] ?? 0;
     const before = count;
     while (count < conditions.length && value >= conditions[count]) count++;
@@ -144,6 +145,7 @@ export class Missions {
   // Moves missions forward only: unlocks and reaches, never gives a reward and never moves backwards.
   evaluate(level: number): number[] {
     const changed: number[] = [];
+    if (!this.isOpen()) return changed;
     let progress = true;
     while (progress) {
       progress = false;

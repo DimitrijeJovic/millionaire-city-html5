@@ -85,7 +85,7 @@ export class StoragePanel {
         b.root.style.left = `${at[0] + b.minX}px`;
         b.root.style.top = `${at[1] + b.minY}px`;
         b.setText("title", e.name, true);
-        b.setText("counter", "x" + e.count, true);
+        b.setText("counter", e.count, true);
         b.setText("button_use/ButtonText/Caption", this.source.text("TID_STORAGE_USE_BUTTON", "Use"), true);
         b.makeButton("button_use", () => this.onUse(e.sku));
         const area = B.bounds.instance;

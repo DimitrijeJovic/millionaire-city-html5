@@ -3,6 +3,8 @@ import { ItemDefinition, RulesNode } from "./definitions.js";
 // StateOnRent modes (StateOnRent.<cinit>).
 export const Mode = {
   None: 0, WaitingForContract: 1, SigningContract: 2, CancelingContract: 3, Renting: 4, GetRent: 5, GivingRent: 6, Abandoned: 7,
+  // A gift waits on the item; the next contract or income period starts once it is taken.
+  Collectible: 14,
 } as const;
 
 export const CONTRACT_SIGN_TIME_MS = 3000;
@@ -18,6 +20,15 @@ export interface Contract {
 export interface Settings {
   abandonMinTimeMs: number;
   abandonTimePercentage: number;
+  // cancelContractProfitPercentage: part of the contract's cost paid back when a contract is cancelled.
+  cancelRefundPercentage: number;
+  // incomeMultiplier: factor of a rent multiplied by a wonder.
+  incomeMultiplier: number;
+  // cashToCoins (RulesFacade.getDCCashToDCCoins): dollars for one gold bar.
+  cashToCoins: number;
+  // dailyBonus and dailyBonusMinTime: what an advisor pays for a visit and how long until it pays again.
+  npcIncomeCoins: number;
+  npcIncomePeriodMs: number;
 }
 
 export interface Rules {
@@ -42,7 +53,12 @@ export function parseRules(contracts: RulesNode, types: RulesNode, settings: Rul
   const s = (settings._children ?? [])[0] ?? ({} as RulesNode);
   return {
     contracts: c, contractsByType: t,
-    settings: { abandonMinTimeMs: Number(s.abandonMinTime ?? 60) * 60_000, abandonTimePercentage: Number(s.abandonTimePercentage ?? 100) },
+    settings: {
+      abandonMinTimeMs: Number(s.abandonMinTime ?? 60) * 60_000, abandonTimePercentage: Number(s.abandonTimePercentage ?? 100),
+      cancelRefundPercentage: Number(s.cancelContractProfitPercentage ?? 0) || 0, incomeMultiplier: Number(s.incomeMultiplier ?? 1) || 1,
+      cashToCoins: Number(s.cashToCoins ?? 0) || 0,
+      npcIncomeCoins: Math.trunc(Number(s.dailyBonus ?? 0)) || 0, npcIncomePeriodMs: (Number(s.dailyBonusMinTime ?? 24) || 24) * 3_600_000,
+    },
   };
 }
 
@@ -110,11 +126,15 @@ export function houseInfluencePercent(house: Footprint, all: Footprint[]): numbe
   return total;
 }
 
+// ItemObject.getIncomeValue: the influence bonus is added to the income, both as unsigned integers.
+function withInfluence(income: number, influencePercent: number): number {
+  return (income + Math.trunc((income * influencePercent) / 100)) >>> 0;
+}
+
 // ItemObject.getIncomeValue for a house: definition income plus contract income, then the influence bonus.
 export function houseIncome(def: ItemDefinition, contract: Contract, influencePercent: number): { coins: number; xp: number } {
   const base = (num(def, "incomeValue") + contract.incomeCoins) >>> 0;
-  const coins = (base + Math.trunc((base * influencePercent) / 100)) >>> 0;
-  return { coins, xp: (num(def, "incomeXP") + contract.incomeXp) | 0 };
+  return { coins: withInfluence(base, influencePercent), xp: (num(def, "incomeXP") + contract.incomeXp) | 0 };
 }
 
 export function abandonTimeMs(rules: Rules, contract: Contract | undefined, fallbackMs: number): number {
@@ -139,11 +159,23 @@ export function shopCustomers(shop: Footprint, all: Footprint[], modeOf: (sid: n
   return all.filter((h) => h.def.kind === "house" && countsForShop(modeOf(h.sid)) && overlaps(area, h));
 }
 
+export function population(houses: Footprint[]): number {
+  return houses.reduce((sum, h) => sum + (Math.trunc(num(h.def, "tenants")) | 0), 0);
+}
+
+// ItemObject.getIncomeValue for a club: every tenant in its area pays the fee of the contract, and a bonus that grows with
+// the player's level. Decorations and wonders do not change it.
+export function clubIncome(club: ItemDefinition, contract: Contract, tenants: number, playerLevel: number): { coins: number; xp: number } {
+  const fees = contract.incomeCoins * tenants;
+  const bonus = fees > 0 ? num(club, "incomeLevelFactor") * playerLevel * tenants : 0;
+  return { coins: Math.trunc(fees + bonus), xp: (num(club, "incomeXP") + contract.incomeXp) | 0 };
+}
+
 // StateOnRent.onIncome for a shop: giveIncome once per customer house, each paying
-// incomeValue x tenants (ItemObject.getIncomeValue) and the shop's incomeXP.
-export function shopIncome(shop: Footprint, customers: Footprint[]): { coins: number; xp: number } {
+// incomeValue x tenants plus the influence of wonders (ItemObject.getIncomeValue) and the shop's incomeXP.
+export function shopIncome(shop: Footprint, customers: Footprint[], influencePercent = 0): { coins: number; xp: number } {
   const perTenant = Math.trunc(num(shop.def, "incomeValue")) | 0;
   let coins = 0;
-  for (const h of customers) coins += (perTenant * (Math.trunc(num(h.def, "tenants")) | 0)) >>> 0;
+  for (const h of customers) coins += withInfluence((perTenant * (Math.trunc(num(h.def, "tenants")) | 0)) >>> 0, influencePercent);
   return { coins, xp: (Math.trunc(num(shop.def, "incomeXP")) | 0) * customers.length };
 }

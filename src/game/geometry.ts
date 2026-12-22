@@ -31,3 +31,8 @@ export function worldToTile(wx: number, wy: number): TilePoint {
 export function areaIndex(tx: number, ty: number): number {
   return Math.floor(ty / AREA_ROWS) * AREAS_PER_SIDE + Math.floor(tx / AREA_COLS);
 }
+
+// The tile of an item's base that stays under the cursor while the item is being placed.
+export function grabbedTile(cols: number, rows: number): [number, number] {
+  return [Math.floor((cols - 1) / 2), Math.floor((rows - 1) / 2)];
+}

@@ -5,7 +5,7 @@ export interface RulesNode {
   [attribute: string]: string | RulesNode[] | undefined;
 }
 
-export type ItemKind = "house" | "commerce" | "decoration" | "headquarters" | "wonder" | "other";
+export type ItemKind = "house" | "commerce" | "decoration" | "headquarters" | "wonder" | "club" | "other";
 
 export interface ItemDefinition {
   sku: string;
@@ -23,10 +23,16 @@ const SOURCES: Array<[string, ItemKind]> = [
   ["commerceDefinitions.json", "commerce"],
   ["decorationDefinitions.json", "decoration"],
   ["wonderDefinitions.json", "wonder"],
+  ["clubDefinitions.json", "club"],
 ];
 
 export function definitionFiles(): string[] {
   return SOURCES.map(([file]) => file);
+}
+
+// Items that earn money from signed contracts.
+export function signsContracts(def: ItemDefinition): boolean {
+  return def.kind === "house" || def.kind === "club";
 }
 
 function attributesOf(node: RulesNode): Record<string, string> {

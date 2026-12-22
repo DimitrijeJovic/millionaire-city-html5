@@ -35,13 +35,16 @@ export class ContractBox {
     get open() {
         return this.panel !== null;
     }
+    get firstContract() {
+        return this.items[0]?.querySelector("[data-layer]") ?? null;
+    }
     // ContractBoxSingle: every contract of the house's contract type, in rules order; contracts above the player's
-    // level use popup_box_contract_locked and cannot be clicked.
+    // level use popup_box_contract_locked and cannot be clicked. A club has no tenants of its own and chooses a membership fee.
     show(options, playerLevel, tenants) {
         const p = new SwfPanel(this.layouts.popup_background_contract, this.ui);
         this.panel = p;
         this.page = 0;
-        p.setText("Caption", this.text("TID_CONTRACT_POPUP_TITLE", "Select Contract"), true);
+        p.setText("Caption", tenants === null ? this.text("TID_CREW_01_CONTRACT_TITLE", "Select Membership Fee") : this.text("TID_CONTRACT_POPUP_TITLE", "Select Contract"), true);
         p.makeButton("mClose", () => this.onClose());
         p.makeButton("mArrowLeft", () => this.turn(-1, options.length));
         p.makeButton("mArrowRight", () => this.turn(1, options.length));
@@ -108,18 +111,21 @@ export class ContractBox {
         const height = Math.max(...layers.map((l) => l.y + l.h)) - b.minY;
         const x = at[0] + width / 2 - 10;
         const y = at[1] - height / 2;
-        const right = this.layouts.contract_info_right;
+        const symbol = tenants === null ? "contract_info_club" : "contract_info";
+        const right = this.layouts[symbol + "_right"];
         const rightWidth = Math.max(...Object.values(right.layers).map((l) => l.x + l.w));
         const hostRect = this.host.getBoundingClientRect();
         const useLeft = hostRect.left + x + rightWidth > window.innerWidth;
-        const box = new SwfPanel(useLeft ? this.layouts.contract_info_left : right, this.ui);
+        const box = new SwfPanel(useLeft ? this.layouts[symbol + "_left"] : right, this.ui);
         box.setText("Caption", o.name, true);
         box.setText("Income", this.text("TID_SHOP_RENT", "Rent:"), true);
         box.setText("XP", this.text("TID_SHOP_RENT_XP", "XP:"), true);
         box.setText("Income_Number", this.text("TID_COIN_SYMBOL", "$") + convertNumberToString(o.incomeCoins, "millions", 6), true);
         box.setText("DailyXP", String(o.incomeXp), true);
-        box.setText("attendance", this.text("TID_CURRENT_STATUS", ""), true);
-        box.setText("attendance_number", String(tenants), true);
+        if (tenants !== null) {
+            box.setText("attendance", this.text("TID_CURRENT_STATUS", ""), true);
+            box.setText("attendance_number", String(tenants), true);
+        }
         p.placeChild(box, [useLeft ? x - width : x, y]);
         box.root.classList.add("contract-info");
         p.root.append(box.root);

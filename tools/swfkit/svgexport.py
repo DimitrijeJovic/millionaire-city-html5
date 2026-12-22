@@ -396,11 +396,9 @@ class Renderer:
         return self._entry_wrap(doc, e, m, w, body, filters, blend, cx, own_cx)
 
     def visible_path(self, p):
-        """Layer export filter: keep the target's ancestors and descendants, drop excluded subtrees."""
-        if self.target is None:
-            return True
+        """Keeps the target's ancestors and descendants (layer export) and drops excluded subtrees."""
         t = self.target
-        if not (p == t or t.startswith(p + '/') or p.startswith(t + '/')):
+        if t is not None and not (p == t or t.startswith(p + '/') or p.startswith(t + '/')):
             return False
         return not any(p == x or p.startswith(x + '/') for x in self.exclude)
 

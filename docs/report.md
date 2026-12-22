@@ -479,3 +479,27 @@ Zaokruživanje cene pomeranja (`Math.floor`) i izostanak provere povezanosti sa 
 ## Testovi
 
 `node --test tests/`: 131/131 (`evidence/phase9_2026-11-04/tests_after.txt`); build i stroga provera tipova bez grešaka.
+
+# Paket 10: preostali sadržaj i verzija 1.0.0 (2026-12-22)
+
+Pravila originala i odluke su u `engine_facts.md`, odeljak „Utvrđeno u Paketu 10“.
+
+| Provera | Rezultat |
+|---|---|
+| `npm run build`, `npm test` | 339/339 |
+| Brave: ograde, otključavanje zlatom, novine i magazin, obaveštenja, obnova po nižoj ceni, Country Club od kupovine do izbora članarine, četiri kutije, besplatno premeštanje, sneg, rođendanske nagrade, zvezdice | PASS |
+| Brave: ranije provere profila, resursa, backup fajlova i zvukova | PASS |
+| 22 promene grada sa svim novim efektima | broj slika, slušalaca i zvukova isti posle 2, 12 i 22 promene; memorija 49,2, 50,3 i 50,6 MB |
+| EXE 1.0.0, portable i instaliran u privremeni folder (`-NoShortcuts`, privremeni profil) | PASS: offline, bez portova, ugovor, kirija jednom, stanje posle ponovnog pokretanja, čisto gašenje |
+| Zvuk u EXE-u | izmeren signal na izlazu |
+| Backup u EXE-u | sačuvan kroz Windows prozor za čuvanje i pročitan |
+| Deinstalacija probne kopije | PASS; snimci igrača i prečice nepromenjeni |
+
+Instalacija u `%LOCALAPPDATA%` sa prečicama i slušanje zvuka uživo: NOT VERIFIED.
+
+| Artefakt | SHA-256 |
+|---|---|
+| `MillionaireCityHTML5-1.0.0-portable-win-x64.zip` | `a65fde3b762c09b6e4c73e6d5fc5dacc6d9e40a739fb91a000984ed98f855db5` |
+| `MillionaireCityHTML5-1.0.0-setup-win-x64.exe` | `7309bc9ad956dd79cdff65b310a37a56261d33c692c8d2f69747b5e7d0953ef8` |
+
+Folder 0.9.0 je preimenovan u `Millionaire City HTML5 0.9.0`. Svih 5944 fajla starijih verzija ima isti heš kao pre rada. IExpress nije napravio instaler iz putanje sa razmacima, pa je napravljen u folderu bez njih i premešten.

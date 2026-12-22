@@ -1,8 +1,8 @@
-import { ItemDefinition } from "./definitions.js";
+import { ItemDefinition, signsContracts } from "./definitions.js";
 
 // ItemDefinition.NAME_TYPES, indexed by item type.
 const NAME_TYPES: Partial<Record<ItemDefinition["kind"], string>> = {
-  house: "Houses", commerce: "Commerces", decoration: "Decorations", wonder: "Wonders",
+  house: "Houses", commerce: "Commerces", decoration: "Decorations", wonder: "Wonders", club: "Clubs",
 };
 
 export type MissionEvent = [type: string, parameter: string];
@@ -19,11 +19,11 @@ export function itemEvents(type: string, def: ItemDefinition): MissionEvent[] {
   return out;
 }
 
-// StateOnRent.onIncome: houses add nameType%<contract time sku>; both register nameType and sku.
+// StateOnRent.onIncome: houses and clubs add nameType%<contract time sku>; all register nameType and sku.
 export function collectEvents(def: ItemDefinition, contractIncomeTime: string | null): MissionEvent[] {
   const nameType = NAME_TYPES[def.kind] ?? "";
   const out: MissionEvent[] = [];
-  if (def.kind === "house" && contractIncomeTime !== null) out.push(["collect", `${nameType}%${contractIncomeTime}`]);
+  if (signsContracts(def) && contractIncomeTime !== null) out.push(["collect", `${nameType}%${contractIncomeTime}`]);
   out.push(["collect", nameType], ["collect", def.sku]);
   return out;
 }

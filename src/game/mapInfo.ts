@@ -1,20 +1,48 @@
 import { Mode } from "./economy.js";
 import { TextLookup, convertNumberToString, convertTimeToString, localeTimeUnits } from "./textFormat.js";
 
-// Map info boxes of rented items (StateOnRent.doInfoBoxGetBox): houses use InfoBoxHouse (popup_info_house_*),
-// shops InfoBoxCommerce (popup_info_commerce_*). A house waiting for a contract uses InfoBoxWonder and a
-// disconnected one InfoBoxAbandoned; those two boxes are not reconstructed, so no box is shown for them.
-export type MapInfoKind = "house" | "commerce";
+// Map info boxes: InfoBoxHouse, InfoBoxCommerce, InfoBoxWonder (name and description), InfoBoxDecoration and
+// InfoBoxAbandoned.
+export type TimedInfoKind = "house" | "commerce";
+export type MapInfoKind = TimedInfoKind | "wonder" | "decoration" | "disconnected";
 
-export function mapInfoKind(kind: string, mode: number | undefined): MapInfoKind | null {
-  if (mode === undefined) return null;
-  if (kind === "commerce") return "commerce";
-  if (kind === "house" && mode !== Mode.WaitingForContract) return "house";
-  return null;
+export interface MapInfoItem {
+  kind: string;
+  mode: number | undefined;
+  hqConnected: boolean;
+  underConstruction: boolean;
+  // A club that is looking for members.
+  hiring?: boolean;
 }
 
-export interface MapInfoData {
-  kind: MapInfoKind;
+// StateOnRent.doDoMouseOver opens a box only in the modes of isInfoBoxAllowed, so an abandoned house and one with rent
+// to collect have none, connected or not; doInfoBoxGetBox then picks the box. Wonders and decorations are StateOnBuilt.
+export function mapInfoKind(item: MapInfoItem): MapInfoKind | null {
+  if (item.underConstruction) return null;
+  if (item.kind === "wonder" || item.kind === "decoration") return item.kind;
+  // StateOnHireCrewOwner.doDoMouseOver.
+  if (item.hiring) return item.hqConnected ? "wonder" : null;
+  if (item.kind !== "house" && item.kind !== "commerce" && item.kind !== "club") return null;
+  if (item.mode !== Mode.Renting && item.mode !== Mode.WaitingForContract) return null;
+  if (!item.hqConnected) return "disconnected";
+  // ItemDefinition.TYPE_INFO_BOX: a club has the box of a shop.
+  if (item.kind !== "house") return "commerce";
+  return item.mode === Mode.WaitingForContract ? "wonder" : "house";
+}
+
+// Items whose data is in a map info box instead of the side panel.
+export function hasMapInfoBox(kind: string): boolean {
+  return kind === "house" || kind === "commerce" || kind === "club" || kind === "wonder" || kind === "decoration";
+}
+
+export interface TextInfoData {
+  kind: "wonder" | "disconnected";
+  title: string;
+  text: string;
+}
+
+export interface TimedInfoData {
+  kind: TimedInfoKind;
   title: string;
   // The running period (contract income time for houses, the shop's income time) and what is left of it.
   periodMs: number;
@@ -25,8 +53,19 @@ export interface MapInfoData {
   attendance: number;
 }
 
+export interface DecorationInfoData {
+  kind: "decoration";
+  title: string;
+  // influenceValue: percent added to the rent of the houses around it.
+  bonusPercent: number;
+}
+
+export type MapInfoData = TextInfoData | TimedInfoData | DecorationInfoData;
+
 export interface MapInfoView {
   texts: Record<string, string>;
+  // InfoBoxAbandoned: the first sentence of Text is drawn in red.
+  redPrefix?: string;
   colors: Record<string, string>;
   // DCFillBar value / max value: the elapsed part of the period.
   fill: number;
@@ -36,6 +75,17 @@ const RED = "#ff0000";
 const GREEN = "#00ff00";
 
 export function mapInfoView(d: MapInfoData, t: TextLookup): MapInfoView {
+  if (d.kind === "house" || d.kind === "commerce") return timedInfoView(d, t);
+  if (d.kind === "decoration") {
+    return { texts: { TopText: d.title, DailyIncome: t("TID_DECORATION_INFO_HOUSES_BONUS", "Houses Bonus:"),
+      DailyIncomeMoney: t("TID_GEN_PERCENTAGE", "%U%").replace("%U", "+" + convertNumberToString(d.bonusPercent, null, 0)) }, colors: {}, fill: 0 };
+  }
+  if (d.kind === "wonder") return { texts: { TopText: d.title, Text: d.text }, colors: {}, fill: 0 };
+  return { texts: { TopText: d.title, Text: "\n" + t("TID_DISCONNECTED_SOLUTION", "Build roads to connect.") }, colors: {}, fill: 0,
+    redPrefix: t("TID_DISCONNECTED_HOUSE", "This building is not connected to the Headquarters.") };
+}
+
+function timedInfoView(d: TimedInfoData, t: TextLookup): MapInfoView {
   const u = localeTimeUnits(t);
   const left = Math.max(0, Math.min(d.leftMs, d.periodMs));
   const fill = d.periodMs > 0 ? (d.periodMs - left) / d.periodMs : 0;

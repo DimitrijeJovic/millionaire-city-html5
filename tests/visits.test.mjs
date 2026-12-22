@@ -49,7 +49,7 @@ test("upgrades: renting houses only, five per visit, the same house again after 
   assert.equal(new VisitSession(rules, city, 1500).canUpgrade(house("9"), 0), "day_limit");
 });
 
-test("NPC cities come from the original offline universe files: Sheik (last NPC) the boss file, the others the advisor file", async () => {
+test("NPC cities come from the layouts of the original server: Sheik (last NPC) the boss file, the others the advisor file", async () => {
   const { OfflineNpcCitySource, npcCityFile } = await import("../public/js/game/visits.js");
   const npcs = read("rules/NPCDefinitions.json")._children;
   assert.deepEqual(npcs.map((n) => n.name), ["Ronald", "Cindy", "Sheik"]);
@@ -60,12 +60,12 @@ test("NPC cities come from the original offline universe files: Sheik (last NPC)
   const files = { npc_boss: readData("npc_boss"), npc_advisor: readData("npc_advisor") };
   const src = new OfflineNpcCitySource(npcs, defs, async (f) => files[f] ?? null);
   const sheik = await src.load("npc:Sheik");
-  assert.equal(sheik.target.cityName, "Sheik`s City");
+  assert.equal(sheik.target.cityName, "Sheik's City");
   assert.equal(sheik.target.isRonald, false);
-  assert.equal(sheik.items.length, 496, "every item of the original file has a definition");
+  assert.equal(sheik.items.length, 483, "every item of the original layout has a definition");
   const ronald = await src.load("npc:Ronald");
   assert.deepEqual(visitMissionEvents(ronald.target), [["visitRonald", ""], ["visitCity", ""]]);
-  assert.ok(ronald.items.some((i) => i.renting && i.def.kind === "house"), "houses on rent can be upgraded");
+  assert.equal(ronald.items.filter((i) => i.def.kind === "house").length, 52);
   assert.equal(await src.load("friend:42"), null, "friends need universeFriend.xml, which does not exist");
 });
 

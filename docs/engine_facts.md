@@ -114,14 +114,18 @@ Nepotvrđeno:
 - Info-okvir se vezuje za granice crteža zgrade sa senkom; original koristi širinu `ItemObject`-a, što može da se razlikuje.
 - Zum 0,3 između 0,4 i 0,25 je izabran u fazi 8; original ima samo konstantu najmanjeg zuma.
 - Broj nadogradnji po poseti NPC-u davao je server (`upgradesUniverseAvailable`); lokalno se koristi 5 iz `social.xml`.
-- Faza 9: provera povezanosti sa HQ pri otkazivanju ugovora (`StateOnRent.doDoClick`) nije preneta jer motor nema povezanost puteva sa HQ.
+- Paket 1: udvostručenu kiriju je određivao originalni server (`UserDataFacadeOnline.isDoubleRent`, polje `doubleRent`), a lokalni server je ne šalje. Lokalno se baca 1 % (Chronos Tower) i 2 % (Dollars Bin) pri naplati kuće, prema tekstu predmeta. To je lokalna rekonstrukcija, ne potvrđeno pravilo.
+- Paket 1: u gradu bez HQ-a provera povezanosti se ne primenjuje (lokalna odluka, da stari snimci ostanu igrivi).
+- Paket 1: `Event_Start_Income` se prikazuje samo kada nepovezan predmet dobije put. U originalu je ikonica novog predmeta u početku vidljiva, pa bi se klip mogao pojaviti i pri gradnji uz povezan put; nije provereno u igri.
+- Paket 1: prozor potvrde za Instant Build otvara se odmah, bez međukoraka `Popup_wonders` (pomoć Facebook prijatelja).
+- Original dodeljuje iskustvo zgrade na početku izgradnje (`StateOnConstruction.resume` u `MODE_INIT`), a ova verzija na kraju (`finishConstruction`). Nije menjano.
 - Faza 9: cena pomeranja se zaokružuje naniže (`Math.floor`); original sabira `Number` vrednosti bez vidljivog zaokruživanja.
 - Faza 9: prevlačenje mape manje od prozora i produžetak ivica pozadine nisu originalni (original centrira mapu na beloj pozadini).
 - Faza 9: uvećanje prozora Contractors (do 1,5×) nije originalno.
 
 ## Utvrđeno u fazi 9
 
-- Otkazivanje ugovora: `StateOnRent.doDoClick` u `MODE_RENTING` (nije commerce, `isHQConnected`) otvara `PopupConfirmDestroy` sa `TID_CANCEL_CONTRACT`; `contractCancelOnAccept` → `MODE_CANCELING_CONTRACT` (3); `doDoLogicUpdate` posle `CONTRACT_CANCEL_TIME` = 3000 ms → `MODE_WAITING_FOR_CONTRACT`. Bez povraćaja.
+- Otkazivanje ugovora: `StateOnRent.doDoClick` u `MODE_RENTING` (nije commerce, `isHQConnected`) otvara `PopupConfirmDestroy` sa `TID_CANCEL_CONTRACT`; `contractCancelOnAccept` → `MODE_CANCELING_CONTRACT` (3); `doDoLogicUpdate` posle `CONTRACT_CANCEL_TIME` = 3000 ms → `MODE_WAITING_FOR_CONTRACT`. Povraćaj: videti Paket 1.
 - Move: `ToolMove` (stanja `STATE_WAITING_FOR_ITEM` / `STATE_MOVING_WITH_ITEM`), `isMouseOverEnabled` isključuje HQ; `doIsMoveable`: `StateOnRent` samo čekanje, najam, napuštena; izgradnja i izgrađeno da; notifikacija ne. Cena: `getPlaceItemCoins` = `movePriceCoins` + `getInstantBuildPrice(constructionTime, getMoveFactor)` = timePrice(XPTable nivoa) × minuti × min(`instantBuildFactor`, 1); `getPlaceItemCash` = `movePriceCash`. Usluga `move` (Profile.SERVICES_MOVE_SKU): 24 h, 10 zlata; `PopupConfirmMove` (`popup_confirm_buy_crane_operator`) i `PopupPayMove` (`popup_confirm_buy_rent_crane_operator`).
 - `PopupServicePresentation` (`popup_wellcome_crane_operator`) se pravi u `DollarsGame`, ali se nigde ne prikazuje.
 - Vrednost firme: `Profile.calculateCompanyValue` u `visitWorld` i `buyPlot`; `Profile.set DCCoins` / `set DCCash` menjaju je za istu razliku; `HudOwner.onUpdate` u poseti NPC-u prikazuje vrednost vlasnika.
@@ -131,3 +135,83 @@ Nepotvrđeno:
 - Značka „Special Offer“: polje `best` rotirano oko −17° (`ItemService` zadržava rotaciju osim pri zameni fonta).
 - Zum: `OptionsPanel.zoomsNormalScreen` i `zoomsFullScreen` su iste liste [1, 0,75, 0,5, 0,4]; `Map.onZoom` centrira mapu užu od stage-a.
 - Ekran učitavanja: `pages/Background_loading.png` (760×600, bela okolina); stage `Dollars.swf` ima belu pozadinu.
+
+## Utvrđeno u Paketu 1
+
+- Veza sa HQ-om (`ItemObject.isHQConnected`): put mora da dodiruje stranicu osnove predmeta i stranicu osnove HQ-a, uglovi se ne računaju; pretraga ide samo po putevima, u četiri smera. Važi za sve osim HQ-a i dekoracija (`ItemDefinition.needsHQConnection`), samo u ulozi vlasnika (`RoleOwner.needsToCheckHQConnection`).
+- Nepovezan predmet je suspendovan: ikonice stanja su skrivene (`StateOnRent.onSuspend`), nema potpisivanja, naplate ni otkazivanja (`doDoClick`, `isIncomeReady`, `isContractSignReady`), nema Instant Build-a (`isInstantBuildAllowed`), kuća nije kupac prodavnicama (`isAffectedByType`), a čudo nema efekat. Tajmeri nastavljaju: `StateItemObject.logicUpdate` i `isTimerCountDownEnabled` ne proveravaju suspenziju. Završni klik izgradnje radi.
+- Povraćaj pri otkazivanju: `StateOnRent.setMode` pri izlasku iz `MODE_CANCELING_CONTRACT`, dakle posle 3000 ms, a ne pri potvrdi, isplaćuje `int(cena × cancelContractProfitPercentage / 100)` (50 u `settings.xml`). Ranija beleška „bez povraćaja“ bila je pogrešna.
+- Čuda (`WonderTypeDefinition.doEffect`): `influence` dodaje procenat svim kućama ili svim prodavnicama (ulazi i u misije tipa `bonus` preko `ItemObject.influenceValue`); `npcIncome` povećava dnevni bonus posete (`DollarsGame.visitGetRewardCoins`), isplata dolazi u Paketu 4; `incomeMultiplier` množi samo novac (`StateOnRent.giveIncome`, klip `Duplicate`).
+- Instant Build: `int(timePrice(nivo) × preostali minuti × instantBuildFactor)` (`RulesFacade.getInstantBuildPrice`, `Profile.getTimePrice`). `acceleratorDefinitions.xml` ne sadrži cene i ne koristi se ovde. Bez Facebook kredita potvrda je `PopupTradeBox` (`popup_confirm_buy.swf`); `popup_instant_build.swf` je korak za Facebook kredite. Posle plaćanja ostaje završni klik; događaj `instantBuild`.
+- Zamena zlata: `PopupConfirm.convertToGold` zaokružuje naviše na cele poluge po `cashToCoins`; višak ostaje igraču, vrednost firme se ne menja, a započeta kupovina se nastavlja (`EVENT_EXCHANGE`). Bez dovoljno zlata: `startNoEnoughGold`, a za više ugovora odjednom i premeštanje `startNoAction`.
+- `AssetManager_ItemNoRoadIcon` ima 101 kadar, ali samo 13 različitih crteža; `AssetManager_WonderCursor` i `AssetManager_InstantBuildCursor` su ista slika.
+
+## Utvrđeno u Paketu 2
+
+- Info-okvir predmeta pod kirijom otvara se samo u `MODE_RENTING` i `MODE_WAITING_FOR_CONTRACT` (`StateOnRent.isInfoBoxAllowed`, provera u `doDoMouseOver` i `doDoLogicUpdate`). Napuštena kuća, kuća sa spremnom kirijom i kuća tokom potpisivanja ili otkazivanja nemaju okvir, bez obzira na vezu sa HQ-om.
+- Izbor okvira (`StateOnRent.doInfoBoxGetBox`): suspendovan predmet → `InfoBoxAbandoned` (`TID_DISCONNECTED_HOUSE` crveno, zatim `TID_DISCONNECTED_SOLUTION`); kuća koja čeka ugovor → `InfoBoxWonder` (naziv i opis `<TID>_DESCRIPTION`); inače okvir tipa. Uprkos imenu, `InfoBoxAbandoned` se ne odnosi na `MODE_ABANDONED`. Završeno čudo koristi `InfoBoxWonder` sa opisom svog efekta (`StateOnBuilt.doDoMouseOver`), a dekoracije `InfoBoxDecoration` (nije rekonstruisan).
+- Trake ugovora (`hud.swf` `Bar_contract`, `Bar_contract_broken`): pune se tokom 3000 ms, stoje na `BarPosition` predmeta (od donjeg levog ugla osnove), smanjuju se na širinu osnove i skrivene su dok je kuća nepovezana.
+- Ikonice usluga (`Profile.servicesLogicUpdate`): vidljive dok usluga traje, trepere na 400 ms u poslednjih 5000 ms, a usluga istekla dok je igra bila zatvorena treperi 2000 ms po učitavanju. Oblačić sa vremenom ne prikazuje se dok ikonica treperi. Istek vraća alat na izbor (`Tool.serviceEnd`).
+- Kursor HQ-a prikazuje se samo uz alat za izbor, i u poseti (`RoleVisitor` koristi isti `StateOnHeadQuarter`). Izvezena su sva četiri kursora, a do uvođenja izgleda HQ-a koristi se prvi.
+- Aktivna kategorija prodavnice: kadar `DownState` i senka natpisa `#2B428A`; prelaz mišem ne menja aktivnu kategoriju (`TabButton`).
+- `tools/build_assets.py` (`render_symbol`): simbol se ponovo crta samo kada se promeni SWF, opcije izvoza, razmera ili alat u `tools/swfkit`; pečat je `render.json` u radnom folderu simbola.
+
+## Utvrđeno u Paketu 3
+
+- Šansa za poklon (**pretpostavka**): `collectiblesChances.xml` i `collectRewardInCommerceChances` iz `settings.xml` klijent ne čita, a lokalni server ih ne koristi. Vrednost `finalResult` uzima se kao procenat po naplati kirije, prema trajanju ugovora (npr. 1 h → 3,75 %, 24 h → 20,83 %), a vrednost `collectRewardInCommerceChances` (1) kao procenat po naplati prodavnice.
+- Lokalni server nije davao poklone prodavnicama. Tekst `TID_COLLECTIBLES_HELP1` i atribut `commerce` poklona 037–056 navode i prihod prodavnica, pa ih prodavnice ovde daju.
+- Izbor poklona (`pickCollectibleSkuForHouse` lokalnog servera): kandidati po tipu ugovora kuće (`contracsGroupList`) ili po prodavnici (`commerce`), zatim najmanji broj komada zajedno sa poklonima koji čekaju u gradu, zatim stabilan heš.
+- Poklon koji čeka je stanje predmeta (`MODE_COLLECTIBLE` = 14, sku poklona u `gift`). `KEEP` i `SELL` završavaju to stanje u istoj izmeni, pa se jedan poklon ne može uzeti dvaput. Stanja 14 i 15 bez poznatog poklona pri učitavanju prelaze u čekanje ugovora, odnosno u novi period prodavnice.
+- Klik na poklon ga odmah čuva; razotkrivanje i let do dugmeta skladišta su samo prikaz. Prozor `popup_new_gift_found` otvara se samo kada igrač već ima 99 komada, i tada je moguća samo prodaja.
+- `GET_REWARD` za `hq` i `plane`: lokalni server postavlja poslednje preuzeti izgled bez poređenja nivoa. Zavisnosti `requirements` (1→3→5 za HQ, 2→4→6 za avione) drže kasnije kolekcije zaključanim, pa je poslednje preuzeto uvek i najviše.
+- Zamene (`tradein`) troše po jedan komad svakog poklona i mogu da se ponove; ostale nagrade su jednokratne i ne troše poklone.
+- Zastava HQ-a (`Dc.swf`, `flagDefinitions.xml`) se u originalu ne pojavljuje: ukrasi predmeta nastaju iz definicije (`ItemObject.decorationsSetItemDefinition`), a `HeadQuarter` u `itemDefinitions.xml` ima samo ukras `skin`. Zato nije dodata.
+- Izgled HQ-a menja `ItemObject.launchHQSkinAnimation`: mapa prelazi na HQ, efekat `Event_Contract_anim_ok_superupgrade`, zatim prozor čestitke.
+- `houses_037_001` (Cake house) postoji samo kao `_Cindy` i `_Ronald`; izdanje bira savetnik igrača, vidi Paket 6.
+- `plane_show.swf` „plane“: 276 kadrova od oko 2000 × 1300 px sastoji se od malog broja slika koje se pomeraju i pet tragova dima koje otkrivaju pokretne maske. Atlas `air_show` zato sadrži samo delove, a `air_show.json` raspored po kadru. Tragovi dima su u razmeri 1, ostalo u razmeri 2.
+- Poklon `new_gift_001`–`060` je isti klip sa drugom slikom poklona: efekat je izvezen jednom, bez poklona, a položaj poklona po kadru je `gift_reveal` u `manifest.json`.
+- Izostavljena Facebook dugmad: `askButton`, `share` i „Gift“ u prozorima kolekcija, `AcceptButton`/`FCButton` u prozoru kupovine. Tekstovi pomoći `TID_COLLECTIBLES_HELP1`–`4` su originalni i zato pominju prijatelje.
+
+## Utvrđeno u Paketu 4
+
+- Dnevni bonus (**pretpostavka** za niz): klijent samo prikazuje `dailyRewardsCount` i `dailyRewardsNextRewardId`, a lokalni server samo upisuje ono što dobije, pa pravilo niza i izbor nagrade nisu sačuvani. Ovde se nagrada dobija jednom po lokalnom kalendarskom danu. Propušten dan vraća niz na dan 1, a posle petog dana ciklus se ponavlja (`PopupDailyReward.LAST_DAY` = 5). Nagrada se bira iz grupe tog dana prema `chances`.
+- Izabrana nagrada se čuva u snimku, pa ponovno učitavanje istog dana ne menja izbor. Preuzimanje briše ponudu u istoj izmeni i zato se isplaćuje jednom. Animacija kutije je samo prikaz.
+- Sat pomeren unazad ne daje nagradu i ne prekida niz: poslednja nagrada se tada računa kao preuzeta tog dana, pa sledeća stiže narednog kalendarskog dana. Isto važi za isplatu pri poseti, uz period od 24 h. Tako ispravka pogrešno podešenog sata ne zaključava bonus do pogrešnog datuma.
+- Grupa 6 (`date` od 17. do 24. maja 2011) učitava se, ali se ne dodeljuje. Original je za nagrade sa datumom otvarao `PopupDailyRewardSpecial` i množio novac nivoom igrača (`DailyBonusManager.keepDailyBonus`). Nagrada tipa `item` ide u skladište.
+- Klip kutije `Daily_Reward_*` miruje na poslednjem kadru, a klik ga pušta od prvog. Dugme „Play“ se uključuje tek kada se kutija otvori. Iznosi se, kao u originalu, prikazuju bez separatora hiljada.
+- Isplata pri poseti (`DollarsGame.visitGetRewardCoins`): savetnik plaća `dailyBonus` (5.000), a čuda povezana sa HQ-om u igračevom gradu dodaju `incomeValue`. Svaki NPC plaća jednom u `dailyBonusMinTime` (24 h), i to pri zatvaranju prozora.
+- Šeik nikada ne plaća: nije savetnik, a čuda sa efektom `npcIncome` postoje samo za mete `Ronald`, `Cindy` i `Advisor`.
+
+## Utvrđeno u Paketu 5
+
+- Početni grad (`saveDefaults/starter.js`, `starterDecorations.js` lokalnog servera): 380.000 dolara, vrednost firme 720.000, 61 dekoracija, bez HQ-a i sa četiri suparničke zgrade. Dobija ga svaki novi lokalni profil. Prvi profil zadržava `city.json`, a bez te datoteke i on počinje početnim gradom.
+- Suparničke zgrade (`StateOnIA`) su uvek na prodaju, jer je `areRivalCompanySalesTemporal` false. Cena je `int(sellPricePercentage % × (vrednost predmeta + cena placeva pod njim))`. Posle potvrde traka traje 3000 ms (`SELL_BAR_TIME`), a novac se skida tek završnim klikom (`NotificationSellingEnd.onAccept`). Kupovina ne daje iskustvo. Znak za završni klik je klip `Event_Contract_Broken_anim_ok` u petlji; poslednjih 10 od 31 kadra je prazno.
+- Koraci tutorijala su izbor savetnika, `TID_TUTORIAL_1`–`9` i završni prozor. Korak je u snimku (verzija 6), a da li je zadatak urađen zaključuje se iz grada, pa se tutorijal nastavlja posle svakog učitavanja. `IntroSplash` ne postoji ni u staroj instalaciji.
+- Izgradnja u petom koraku traje kao i inače (10 minuta); original je vreme puštao samo u tom koraku. U osmom koraku kirija je odmah spremna.
+- Prozor tutorijala stoji 12 px desnije nego u originalu, da levi rub ne bi bio odsečen.
+- Misije miruju do kraja tutorijala (`PollManager.registerEvent`): radnje iz tutorijala se ne broje i ne plaćaju. Na kraju se otvaraju misije 1, 2, 5 i 10 (i 64). Original je neke od njih na kraju zatvarao bez nagrade samo ako brojači već postoje, što posle tutorijala nije slučaj.
+- Muzika (`DollarsGame.getCurrentMusic`): `tutorial2.mp3` tokom tutorijala, `tycoon.mp3` u NPC gradu, `main.mp3` inače.
+- Savetnik (`bossGenre`) je u snimku igrača i određuje traku komšija, sliku savetnika i vlasnika grada `npc_advisor`. HQ u poseti ima izgled vlasnika: Ronald `_02`, Cindy `_03`, Šeik `_04` (`ronaldLayout.js`, `sheikLayout.js`).
+- Raspored NPC gradova u serveru ostavlja 52, odnosno 129 kuća da čekaju ugovor. U poseti se sve računaju kao iznajmljene (**odluka**), jer posetilac inače ne bi imao šta da nadogradi.
+- Pet nadogradnji važi po gradu i lokalnom kalendarskom danu, a svaka kuća jednom dnevno. Sat pomeren unazad ne vraća nadogradnje, a grad se ponovo otvara u sledeću ponoć.
+
+## Utvrđeno u Paketu 6
+
+- `ItemDefinition.getSkuToLoad` predmetu sa `useAdvisor="1"` dodaje `_` i ime savetnika (`Profile.bossName`: `bossGenre` 0 je Ronald, sve ostalo Cindy). Jedini takav predmet je `houses_037_001`. U `manifest.json` izdanje sa Ronaldom nosi ime predmeta, a drugo je `houses_037_001_Cindy`.
+- Grad se menja bez ponovnog učitavanja stranice. `CityNavigator` vodi adresu (`pushState`, `popstate`) i otvara po jedan grad; `PhaserStage` za svaki grad pravi novu scenu i zamenjuje ceo element `#ui` netaknutom kopijom, pa slušaoci i prozori prethodnog grada ne mogu da ostanu.
+- `CityScene.close` vraća sve što živi van scene: zvuk, `RESIZE`, tajmere okvira, kišu novčanica i datoteku grada. Slike, pravila i zvukovi ostaju u kešu, a atlasi predmeta koji sledećem gradu ne trebaju se brišu. Novi globalni slušalac ili tajmer mora da se ugasi u toj metodi.
+- Adresa i ključevi snimka (`cityAddress.ts`) čitaju se jednom, pri otvaranju grada. Zato poslednji snimak starog grada ostaje pod svojim profilom i kada je aktivni profil već promenjen.
+- Kada datoteka NPC grada nedostaje, igra se vraća kući sa porukom. Poseta pre kraja tutorijala vodi kući i kada je otvorena direktnim linkom.
+
+## Utvrđeno u Paketu 10
+
+- **Ograde** (`fence.swf`, `Background.fencesBuild`): 32 crteža. Broj u imenu je parcela, a dva broja spoj dve parcele. Ograda stoji dok parcela (kod spoja obe) nije kupljena i crta se među objektima. U gornja tri reda je na gornjoj, u donja dva na donjoj ivici parcele.
+- **Otključavanje zlatom** (`unlockSegmentsCash`, `unlockSegmentsVisibility`): cena je zbir `baseCash` za svaki nivo od igračevog do nivoa predmeta, uključujući oba, najviše `unlockMaxPrice`. Nudi se samo za najbliže nivoe: 1 do nivoa 6, 3 do 15, 4 do 30, zatim 10.
+- **Novine** izlaze na pola puta od nivoa 6 do 7, **magazin** kada firma vredi milion, svaki jednom. Grad koji je pri otvaranju već prešao granicu ne dobija novine. Prozor se pojavljuje 15 kadrova pre kraja leta, a zatvaranje ide unazad od kadra 20.
+- **Obaveštenja pri ulasku:** novi predmeti (`newItemsRev`) javljaju se pri svakom ulasku dok se prodavnica ne otvori. Istekli Rent Collector i Contract Renewal nude obnovu po nižoj ceni (`offerPriceCash`, npr. 28 umesto 30), a popust prestaje čim se ponuda zatvori.
+- **Country Club** (`club_001`): jedan po gradu, naplaćuje članarinu kao kuća, a prihod zavisi od stanara u okolini. Tri člana koštaju po 2 zlata; dok ih nema, stoji pokriven i ne može da se otvori. U originalu je bio deo A/B grupe, pa se ovde uključuje u Trainer-u.
+- **Kutije i pokloni** (`giftDefinitions`, `giftSequenceDefinition`): nagrade idu utvrđenim redom, a mesto u nizu je u snimku. U igri ih je slao server; ovde ih u skladište dodaje Trainer. `fgift_001` je jedno besplatno premeštanje.
+- **Rođendanske nagrade** su grupa 6 iz `dailyRewardsDefinitions`: osam nagrada, po jedna dnevno. Njihov prozor ne postoji u fajlovima igre, pa se tekstovi prikazuju u običnom prozoru dnevnog bonusa.
+- **Sneg:** 2000 pahulja, dva sata pada pa dva ne pada, po lokalnom satu. **Zvezdice** nad kućama nadograđenim u poseti: 30 s se pojavljuju, 10 s pauza.
+- `popup_standard.swf` se rasteže po `DefineScalingGrid`. Pravougaonik u SWF-u je zapisan redom xmin, xmax, ymin, ymax.
+- Snimak je verzije 7 (`unlocked`, `press`, `boxPositions`, `newItemsSeen`, `crew` kod kluba); stariji snimci i backup fajlovi se prevode pri učitavanju.

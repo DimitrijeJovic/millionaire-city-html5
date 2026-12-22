@@ -1,6 +1,8 @@
 // StateOnRent modes (StateOnRent.<cinit>).
 export const Mode = {
     None: 0, WaitingForContract: 1, SigningContract: 2, CancelingContract: 3, Renting: 4, GetRent: 5, GivingRent: 6, Abandoned: 7,
+    // A gift waits on the item; the next contract or income period starts once it is taken.
+    Collectible: 14,
 };
 export const CONTRACT_SIGN_TIME_MS = 3000;
 export function parseRules(contracts, types, settings) {
@@ -20,7 +22,12 @@ export function parseRules(contracts, types, settings) {
     const s = (settings._children ?? [])[0] ?? {};
     return {
         contracts: c, contractsByType: t,
-        settings: { abandonMinTimeMs: Number(s.abandonMinTime ?? 60) * 60000, abandonTimePercentage: Number(s.abandonTimePercentage ?? 100) },
+        settings: {
+            abandonMinTimeMs: Number(s.abandonMinTime ?? 60) * 60000, abandonTimePercentage: Number(s.abandonTimePercentage ?? 100),
+            cancelRefundPercentage: Number(s.cancelContractProfitPercentage ?? 0) || 0, incomeMultiplier: Number(s.incomeMultiplier ?? 1) || 1,
+            cashToCoins: Number(s.cashToCoins ?? 0) || 0,
+            npcIncomeCoins: Math.trunc(Number(s.dailyBonus ?? 0)) || 0, npcIncomePeriodMs: (Number(s.dailyBonusMinTime ?? 24) || 24) * 3600000,
+        },
     };
 }
 // ContractDefinition.build copies the tid of the ContractNameDefinition named by the contract. ActionGetDefinitions
@@ -70,11 +77,14 @@ export function houseInfluencePercent(house, all) {
             total += d.value;
     return total;
 }
+// ItemObject.getIncomeValue: the influence bonus is added to the income, both as unsigned integers.
+function withInfluence(income, influencePercent) {
+    return (income + Math.trunc((income * influencePercent) / 100)) >>> 0;
+}
 // ItemObject.getIncomeValue for a house: definition income plus contract income, then the influence bonus.
 export function houseIncome(def, contract, influencePercent) {
     const base = (num(def, "incomeValue") + contract.incomeCoins) >>> 0;
-    const coins = (base + Math.trunc((base * influencePercent) / 100)) >>> 0;
-    return { coins, xp: (num(def, "incomeXP") + contract.incomeXp) | 0 };
+    return { coins: withInfluence(base, influencePercent), xp: (num(def, "incomeXP") + contract.incomeXp) | 0 };
 }
 export function abandonTimeMs(rules, contract, fallbackMs) {
     const base = contract && contract.incomeTimeMs > 0 ? contract.incomeTimeMs : Math.max(0, fallbackMs);
@@ -94,13 +104,23 @@ export function shopCustomers(shop, all, modeOf) {
     const area = influenceArea(shop);
     return all.filter((h) => h.def.kind === "house" && countsForShop(modeOf(h.sid)) && overlaps(area, h));
 }
+export function population(houses) {
+    return houses.reduce((sum, h) => sum + (Math.trunc(num(h.def, "tenants")) | 0), 0);
+}
+// ItemObject.getIncomeValue for a club: every tenant in its area pays the fee of the contract, and a bonus that grows with
+// the player's level. Decorations and wonders do not change it.
+export function clubIncome(club, contract, tenants, playerLevel) {
+    const fees = contract.incomeCoins * tenants;
+    const bonus = fees > 0 ? num(club, "incomeLevelFactor") * playerLevel * tenants : 0;
+    return { coins: Math.trunc(fees + bonus), xp: (num(club, "incomeXP") + contract.incomeXp) | 0 };
+}
 // StateOnRent.onIncome for a shop: giveIncome once per customer house, each paying
-// incomeValue x tenants (ItemObject.getIncomeValue) and the shop's incomeXP.
-export function shopIncome(shop, customers) {
+// incomeValue x tenants plus the influence of wonders (ItemObject.getIncomeValue) and the shop's incomeXP.
+export function shopIncome(shop, customers, influencePercent = 0) {
     const perTenant = Math.trunc(num(shop.def, "incomeValue")) | 0;
     let coins = 0;
     for (const h of customers)
-        coins += (perTenant * (Math.trunc(num(h.def, "tenants")) | 0)) >>> 0;
+        coins += withInfluence((perTenant * (Math.trunc(num(h.def, "tenants")) | 0)) >>> 0, influencePercent);
     return { coins, xp: (Math.trunc(num(shop.def, "incomeXP")) | 0) * customers.length };
 }
 //# sourceMappingURL=economy.js.map

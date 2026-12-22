@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildDefinitions } from "../public/js/game/definitions.js";
 import { parseRules, Mode } from "../public/js/game/economy.js";
-import { GameState, importCity, migrateSave, validateSave } from "../public/js/game/gameState.js";
+import { GameState, SAVE_VERSION, importCity, migrateSave, validateSave } from "../public/js/game/gameState.js";
 import { Builder, parseLevels } from "../public/js/game/construction.js";
 import { relativeToTile } from "../public/js/game/geometry.js";
 import { CityModel } from "../public/js/game/city.js";
@@ -151,13 +151,16 @@ test("the destroy popup shows the same refund the demolition pays, without chang
 test("version 1 saves migrate to the current version without losing data", () => {
   const v2 = importCity({ format: "mcity-html5-city/1", profile: { DCCoins: "5", DCCash: "0", exp: "7", cityname: "X", companyValue: "0" },
     hqLevel: 0, items: [{ sid: 9, sku: "houses_001_001", x: 0, y: 0 }], roads: [], terrain: [] }, 0);
-  const { areas, nextSid, missions, storage, ...rest } = v2;
-  assert.ok(missions && storage);
+  const { areas, nextSid, missions, storage, collectibles, hqSkin, planeSku, dailyBonus, npcIncome, bossGenre, tutorial, rivals, ...rest } = v2;
+  assert.ok(missions && storage && collectibles && hqSkin && planeSku && dailyBonus && npcIncome);
   assert.ok(areas && nextSid);
   const v1 = { ...rest, version: 1, profile: { ...v2.profile } };
   delete v1.profile.isFan;
   const m = migrateSave(v1);
-  assert.equal(m.version, 3);
+  assert.equal(m.version, SAVE_VERSION);
+  assert.deepEqual([m.bossGenre, m.tutorial, m.rivals], [0, null, []]);
+  assert.deepEqual([m.dailyBonus, m.npcIncome], [{ lastDay: null, collected: [], offer: null, birthday: 0 }, {}]);
+  assert.deepEqual([m.collectibles, m.hqSkin, m.planeSku], [{ counts: {}, claimed: [] }, "HeadQuarter_01", "plain"]);
   assert.deepEqual(m.missions, { up: [], reached: [], given: [], counts: {} });
   assert.deepEqual(m.storage, []);
   assert.deepEqual(m.areas, [14, 15, 20, 21]);

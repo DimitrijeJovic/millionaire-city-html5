@@ -8,7 +8,8 @@ export const STORAGE_ITEMS_PER_PAGE = 4;
 export interface StorageEntry {
   sku: string;
   name: string;
-  count: number;
+  // As it is shown: "x3", or "3/10" for a gift.
+  count: string;
 }
 
 export interface StorageSource {
@@ -109,7 +110,7 @@ export class StoragePanel {
     b.root.style.left = `${at[0] + b.minX}px`;
     b.root.style.top = `${at[1] + b.minY}px`;
     b.setText("title", e.name, true);
-    b.setText("counter", "x" + e.count, true);
+    b.setText("counter", e.count, true);
     b.setText("button_use/ButtonText/Caption", this.source.text("TID_STORAGE_USE_BUTTON", "Use"), true);
     b.makeButton("button_use", () => this.onUse(e.sku));
     const area = B.bounds.instance;

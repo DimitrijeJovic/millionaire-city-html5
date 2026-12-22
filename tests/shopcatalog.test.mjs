@@ -45,10 +45,13 @@ test("every tab lists items in rules order and pages hold 8 boxes", () => {
 
 test("every item with exported art has a shop icon in the icon atlas (ItemDefinition.getIcon falls back to the normal art)", () => {
   const m = JSON.parse(readFileSync(new URL("../public/assets/manifest.json", import.meta.url)));
-  const names = new Set();
+  const pictures = new Map();
   for (const img of m.shop_icon_atlas.images) assert.ok(img.startsWith("shop_icons_"));
-  for (const t of JSON.parse(readFileSync(new URL("../public/assets/" + m.shop_icon_atlas.json, import.meta.url))).textures) for (const f of t.frames) names.add(f.filename);
+  for (const t of JSON.parse(readFileSync(new URL("../public/assets/" + m.shop_icon_atlas.json, import.meta.url))).textures) for (const f of t.frames) pictures.set(f.filename, f.frame);
   const ok = Object.entries(m.items).filter(([, it]) => it.status === "ok");
-  assert.equal(ok.length, 385);
-  for (const [sku, it] of ok) assert.ok(it.icon && names.has(it.icon), `icon for ${sku}`);
+  // 385 items, three headquarters skins, both versions of the Cake house and the club with and without its cover.
+  assert.equal(ok.length, 392);
+  // An icon with nothing drawn in it is packed as a single transparent pixel.
+  const isDrawn = (frame) => !!frame && frame.w >= 8 && frame.h >= 8;
+  assert.deepEqual(ok.filter(([, it]) => !isDrawn(pictures.get(it.icon))).map(([sku]) => sku), []);
 });

@@ -7,12 +7,15 @@ export function cleanProfileName(name, fallback) {
     const t = name.replace(/\s+/g, " ").trim().slice(0, PROFILE_NAME_MAX);
     return t || fallback;
 }
-// parseResourceDelta: a non-zero whole number within the adjustment limit, otherwise null.
-export function parseResourceDelta(value) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n === 0 || Math.abs(n) > RESOURCE_ADJUSTMENT_MAX)
+const AMOUNT = /^(\d{1,3}(?:([., ])\d{3})(?:\2\d{3})*|\d+)([km]?)$/i;
+const AMOUNT_UNITS = { "": 1, k: 1000, m: 1000000 };
+// A whole number from 0 to the limit as people write it (2500, 2.500, 2,500, 250K, 10M), otherwise null.
+export function parseAmount(text) {
+    const match = AMOUNT.exec(text.trim());
+    if (!match)
         return null;
-    return n;
+    const n = Number(match[1].replace(/\D/g, "")) * AMOUNT_UNITS[match[3].toLowerCase()];
+    return n <= RESOURCE_ADJUSTMENT_MAX ? n : null;
 }
 const clamp = (n) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
 // adjustLocalResources: totals never go below zero; the company value follows the money and the gold
@@ -32,6 +35,10 @@ export function adjustResource(p, resource, delta, cashToCoins) {
         p.exp = clamp(p.exp + delta);
     }
 }
+const RESOURCE_FIELDS = { money: "coins", gold: "cash", xp: "exp" };
+export function setResource(p, resource, total, cashToCoins) {
+    adjustResource(p, resource, total - p[RESOURCE_FIELDS[resource]], cashToCoins);
+}
 export function parseLocalProfile(raw) {
     try {
         const v = JSON.parse(raw ?? "null");
@@ -41,30 +48,5 @@ export function parseLocalProfile(raw) {
     catch {
         return { userName: DEFAULT_PLAYER_NAME, picture: null };
     }
-}
-export const PROFILE_LIST_KEY = "mcity.profiles.v1";
-export function profileId(name) {
-    return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
-}
-export function parseProfileList(raw) {
-    try {
-        const v = JSON.parse(raw ?? "null");
-        const ids = [...new Set((Array.isArray(v?.ids) ? v.ids : []).filter((x) => typeof x === "string" && x === profileId(x)))];
-        const active = typeof v?.active === "string" && (v.active === "" || ids.includes(v.active)) ? v.active : "";
-        return { active, ids: ids.filter((x) => x !== "") };
-    }
-    catch {
-        return { active: "", ids: [] };
-    }
-}
-export function profileSuffix(id) {
-    return id ? ".p_" + id : "";
-}
-// Adds a profile (or finds it) and makes it active; returns null for a name without usable characters.
-export function addProfile(list, name) {
-    const id = profileId(name);
-    if (!id)
-        return null;
-    return { active: id, ids: list.ids.includes(id) ? list.ids : [...list.ids, id] };
 }
 //# sourceMappingURL=localProfile.js.map

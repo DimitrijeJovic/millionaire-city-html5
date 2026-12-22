@@ -13,10 +13,9 @@ export function parseSocialRules(root) {
     };
 }
 export const NO_CITY_SOURCE = { available: false, load: async () => null };
-// UserDataFacadeOffline.requestTask: the last NPC (UserDataFacade.isBossNPC, Sheik) loads
-// universeAdvisorCity1_AbuDabhi.xml, every other NPC universeAdvisorCity.xml; friends would load universeFriend.xml,
-// which the installation does not contain. tools/convert_universe_xml.py turns the two files into npc_boss.json and
-// npc_advisor.json.
+// The last NPC (UserDataFacade.isBossNPC, Sheik) has a city of its own, npc_boss.json; the advisors share npc_advisor.json.
+// tools/convert_npc_layouts.mjs makes both files from the layouts of the original local server. Friends' cities are not in
+// the installation.
 export function npcCityFile(npcs, name) {
     const i = npcs.findIndex((n) => n.name === name);
     if (i < 0)

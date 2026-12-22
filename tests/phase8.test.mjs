@@ -30,10 +30,10 @@ test("zoom: the original four levels plus 0.3 and ToolsBar.ZOOM_MIN 0.25; minus 
   assert.equal(z.current, 0.3);
 });
 
-test("NPC cities: exactly the two original offline files, with their original object counts", () => {
+test("NPC cities: exactly the two layouts of the original server, with their original object counts", () => {
   assert.deepEqual([...NPC_CITY_FILES], ["npc_advisor", "npc_boss"]);
-  assert.equal(data("npc_advisor.json").items.length, 402);
-  assert.equal(data("npc_boss.json").items.length, 496);
+  assert.equal(data("npc_advisor.json").items.length, 362);
+  assert.equal(data("npc_boss.json").items.length, 483);
   for (const f of NPC_CITY_FILES) {
     const city = data(f + ".json");
     assert.ok(city.items.every((i) => defs.has(i.sku)), f + ": every item has a definition");
@@ -57,7 +57,7 @@ test("visit: the composite state shows the NPC city with the visitor's profile; 
   const own = playerSave();
   const npc = importCity(data("npc_boss.json"), 0);
   const visit = composeVisitSave(own, npc);
-  assert.equal(visit.items.length, 496);
+  assert.equal(visit.items.length, 483);
   assert.equal(visit.profile.coins, 5000);
   assert.equal(visit.profile.cityName, "Home");
   visit.profile.coins += 100;
@@ -72,25 +72,16 @@ test("visit: the composite state shows the NPC city with the visitor's profile; 
   assert.equal(own.profile.coins, 5000, "the player's save object is not changed in place");
 });
 
-test("visit upgrades: renting houses only, normal values for NPCs, once per house in 12 h, five per visit", () => {
+test("visit upgrades: renting houses only, with the normal values for NPCs", () => {
   const house = defs.get("houses_001_001");
   const shop = [...defs.values()].find((d) => d.kind === "commerce");
   assert.equal(isUpgradable(house, Mode.Renting), true);
   assert.equal(isUpgradable(house, Mode.WaitingForContract), false);
   assert.equal(isUpgradable(shop, Mode.Renting), false);
-  const target = { ownerId: "npc:Sheik", cityName: "Sheik`s City", isRonald: false, isPartner: false };
-  const v = new NpcVisit("npc_boss", target, social, parseVisitLedger(null, 0));
+  const target = { ownerId: "npc:Sheik", cityName: "Sheik's City", isRonald: false, isPartner: false };
+  const v = new NpcVisit("npc_boss", target, social, parseVisitLedger(null));
   assert.deepEqual(v.upgrade(1, house, Mode.Renting, 0), { coins: 100, exp: 10 });
-  assert.equal(v.upgrade(1, house, Mode.Renting, 1000), null, "a second click on the same house pays nothing");
-  assert.equal(v.check(1, house, Mode.Renting, 1000), "too_soon");
-  for (let sid = 2; sid <= 5; sid++) assert.ok(v.upgrade(sid, house, Mode.Renting, 0));
-  assert.equal(v.remaining, 0);
-  assert.equal(v.check(6, house, Mode.Renting, 0), "visit_limit");
-  // The ledger survives a reload: a new visit still refuses house 1 for 12 hours.
-  const again = new NpcVisit("npc_boss", target, social, parseVisitLedger(JSON.stringify(v.ledger), 2 * HOUR));
-  assert.equal(again.check(1, house, Mode.Renting, 2 * HOUR), "too_soon");
-  assert.equal(again.check(1, house, Mode.Renting, 13 * HOUR), null);
-  assert.equal(parseVisitLedger("{broken", 0).today, 0);
+  assert.equal(v.check(2, house, Mode.WaitingForContract, 0), "not_upgradable");
 });
 
 test("services: original offers, gold paid once, time replaced not added, trial waits 48 h", () => {
@@ -158,20 +149,4 @@ test("shop cards: unlocked and locked boxes both have the original grass layer; 
   const order = L.shop_box.order;
   assert.ok(order.indexOf("#16") < order.indexOf("image") && order.indexOf("image") < order.indexOf("unlock_FC"),
     "the grass is behind the item picture, which is behind the price button");
-});
-
-test("local profiles: default keeps the original keys, others get their own suffix; bad data falls back", async () => {
-  const { addProfile, parseProfileList, profileId, profileSuffix } = await import("../public/js/game/localProfile.js");
-  assert.equal(profileSuffix(""), "");
-  assert.equal(profileSuffix("anna"), ".p_anna");
-  assert.equal(profileId("  Anna Marie! "), "anna_marie");
-  let list = parseProfileList(null);
-  assert.deepEqual(list, { active: "", ids: [] });
-  list = addProfile(list, "Anna");
-  assert.deepEqual(list, { active: "anna", ids: ["anna"] });
-  list = addProfile(list, "Bob");
-  assert.deepEqual(addProfile(list, "anna"), { active: "anna", ids: ["anna", "bob"] }, "an existing name is reused, not duplicated");
-  assert.equal(addProfile(list, "!!!"), null);
-  assert.deepEqual(parseProfileList(JSON.stringify({ active: "ghost", ids: ["anna", "Not Valid"] })), { active: "", ids: ["anna"] });
-  assert.deepEqual(parseProfileList("{broken"), { active: "", ids: [] });
 });

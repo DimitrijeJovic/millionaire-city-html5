@@ -1,7 +1,7 @@
 # Kriterijumi završetka rekonstrukcije
 
-Stanje na kraju faze 5 (2026-10-30); faza 5 nije menjala kategorije, samo internu implementaciju (vidi `report.md`). Svaki sistem ima jednu glavnu kategoriju i dokaz. Ukupan procenat se ne daje:
-sistemi nisu iste veličine, pa bi broj bio proizvoljan. Brojevi ispod su prebrojani redovi ove tabele.
+Stanje posle Paketa 10, verzija 1.0.0 (2026-12-22). Redovi bez oznake paketa opisuju stanje faza 1–9. Svaki sistem ima jednu glavnu kategoriju i dokaz. Ukupan procenat se ne daje:
+sistemi nisu iste veličine, pa bi broj bio proizvoljan.
 
 ## Kategorije
 
@@ -47,7 +47,7 @@ sistemi nisu iste veličine, pa bi broj bio proizvoljan. Brojevi ispod su prebro
 | Saobraćaj | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | `tests/traffic.test.mjs`; 191 s u Chrome-u; poluprečnici skretanja 11/21 px umesto 12/22 (PARTIAL) |
 | Avion (okidač, put, brzina, uklanjanje, zastavica) | MANUALLY VERIFIED | `phase3/session1/plane_path.json`, `phase3/session6_plane_mission/06b_plane_zoom.png`, `tests/flag.test.mjs` |
 | Avioni `plane_02/03/04` | NOT IMPLEMENTED | dostižni samo kao nagrada kolekcija (`collectiblesRewardDefinitions`), a kolekcije ne postoje; `plane_04` je `plane_show.swf` (276 kadrova) |
-| Kolekcije | NOT IMPLEMENTED | van obima dosadašnjih faza |
+| Kolekcije | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 3: `tests/collectibles.test.mjs`; verovatnoća poklona je pretpostavka |
 | Snimak: verzija, migracija v1→v3, validacija, rezervna kopija | IMPLEMENTED AND TESTED | `tests/savestore.test.mjs`, „version 1 saves migrate“, „save validation“; faza 4 ispravila gubitak rezervne kopije |
 | Ponovno učitavanje u igri | MANUALLY VERIFIED | `reload.json` u svih 8 sesija faze 3 |
 | Posete NPC gradovima (Ronald ili Cindy: Chocolate Fields; Sheik: Sheik`s City) | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | faza 8: klik na komšiju učitava originalni offline grad u ulozi posetioca (`?visit=`), Go Home, natpis „offline NPC city“, avion; sopstveni grad se ne menja (`tests/phase8.test.mjs`, `evidence/phase8_2026-11-04/chrome/visit_*.png`). Drugih NPC gradova u originalnim fajlovima nema |
@@ -69,12 +69,17 @@ sistemi nisu iste veličine, pa bi broj bio proizvoljan. Brojevi ispod su prebro
 | Zum: prevlačenje male mape, okolina mape, ekran učitavanja | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | faza 9; prevlačenje i produžetak ivica nisu originalni, ekran učitavanja jeste |
 | Prodavnica: istekle ponude ograničenog trajanja | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | faza 8: prikazane kao zaključane „Limited time!“; lokalna opcija (nije originalna) dozvoljava kupovinu; `tools/shop_inventory.mjs` |
 | Više lokalnih profila | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | faza 8: dodatak desktop verzije, ne original; podrazumevani profil zadržava stare ključeve |
+| Ograde oko parcela | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: `Background.fencesBuild`; `tests/new_content.test.mjs`; pregledano u Brave-u |
+| Otključavanje predmeta zlatom | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: `PopupUnlockItem`, `unlockSegments*`; `tests/new_content.test.mjs`, `tests/extra_ui.test.mjs` |
+| Novine i magazin | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: `NewsPaper`; bez deljenja na Facebook-u |
+| Obaveštenja pri ulasku i obnova usluga po nižoj ceni | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: `PopupNewItem`, `PopupServiceExpired`, `offerPriceCash` |
+| Country Club | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: `PopupHireCrew`, `popup_standard.swf`; samo zapošljavanje zlatom; uključuje se u Trainer-u |
+| Nagradne kutije, besplatno premeštanje, poklon dekoracije | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: `PopupBoxOpen`; dodaju se iz Trainer-a umesto sa servera |
+| Rođendanske nagrade | PARTIALLY IMPLEMENTED | Paket 10: nagrade i tekstovi su originalni; originalni prozor ne postoji u fajlovima igre |
+| Sneg i zvezdice nadogradnje | IMPLEMENTED AND TESTED + MANUALLY VERIFIED | Paket 10: sneg po kodu originala, `ParticleUpgrade`; `tests/new_content.test.mjs` |
 | Edge 156 | — | ruši se posle ~60 s i na praznoj stranici; nije problem igre |
 
-## Šta bi trebalo za pun završetak
+## Šta ostaje posle verzije 1.0.0
 
-1. Prikaz tuđeg grada u ulozi posetioca (NPC gradovi već imaju originalne podatke), avion pri ulasku, nadogradnje klikom.
-2. Zamena zlata za novac kada nema dovoljno novca (lokalno pravilo `RulesFacade.getDCCashToDCCoins`).
-3. Kolekcije i avioni `plane_02/03/04`.
-4. Ljudska ručna provera po `docs/manual_checklist.md` (slušanje zvuka, vizuelno poređenje sa originalnom laboratorijom).
-5. Sve što je BLOCKED BY ORIGINAL BACKEND traži podatke koje original više ne nudi; ne izmišlja se.
+1. Ljudska ručna provera po `docs/manual_checklist.md` (slušanje zvuka, vizuelno poređenje sa originalom).
+2. Sve što je BLOCKED BY ORIGINAL BACKEND traži podatke koje original više ne nudi; ne izmišlja se.

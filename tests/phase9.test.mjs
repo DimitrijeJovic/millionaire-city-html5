@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildDefinitions } from "../public/js/game/definitions.js";
 import { parseRules, Mode } from "../public/js/game/economy.js";
-import { CONTRACT_CANCEL_TIME_MS, GameState, importCity } from "../public/js/game/gameState.js";
+import { CONTRACT_CANCEL_TIME_MS, GameState, importCity, migrateSave } from "../public/js/game/gameState.js";
 import { Builder, parseLevels } from "../public/js/game/construction.js";
 import { relativeToTile } from "../public/js/game/geometry.js";
 import { centreRange, clampCentre } from "../public/js/game/camera.js";
@@ -38,17 +38,21 @@ function setup({ coins = 1_000_000, cash = 0, exp = 0, terrain = [], roads = [],
 
 function rentingHouse() {
   const { game, b } = setup({ terrain: plot(0, 0, 2, 2), items: [{ sid: 1, sku: "houses_001_001", x: 0, y: 0 }] });
-  const sku = game.contractsFor(1)[0];
+  // A contract with an odd cost, so that half of it has to be truncated, or any that costs something.
+  const cost = (c) => rules.contracts.get(c).costCoins;
+  const sku = game.contractsFor(1).find((c) => cost(c) % 2 === 1) ?? game.contractsFor(1).find((c) => cost(c) > 0);
   game.item(1).state = { mode: Mode.WaitingForContract, timeMs: 0, savedAt: 0 };
   assert.ok(game.signContract(1, sku, 0));
   game.advance(5000);
   assert.equal(game.item(1).state.mode, Mode.Renting);
-  return { game, b };
+  // settings.xml cancelContractProfitPercentage = 50.
+  return { game, b, refund: Math.trunc(cost(sku) / 2) };
 }
 
 test("cancel contract: only a renting house; 3 s of MODE_CANCELING_CONTRACT, then waiting for a contract", () => {
   assert.equal(CONTRACT_CANCEL_TIME_MS, 3000);
-  const { game } = rentingHouse();
+  const { game, refund } = rentingHouse();
+  assert.ok(refund > 0);
   const coins = game.data.profile.coins;
   assert.ok(game.canCancelContract(1));
   assert.ok(game.cancelContract(1, 10_000));
@@ -56,10 +60,15 @@ test("cancel contract: only a renting house; 3 s of MODE_CANCELING_CONTRACT, the
   assert.equal(game.cancelContract(1, 10_001), false, "a second cancel is refused");
   game.advance(12_999);
   assert.equal(game.item(1).state.mode, Mode.CancelingContract);
+  assert.equal(game.data.profile.coins, coins, "nothing is paid while the bar runs");
   assert.deepEqual(game.advance(13_000), [1]);
   assert.equal(game.item(1).state.mode, Mode.WaitingForContract);
   assert.equal(game.item(1).state.contractSku, undefined, "the contract is gone");
-  assert.equal(game.data.profile.coins, coins, "nothing is refunded or paid");
+  // StateOnRent.setMode pays half of the cost when MODE_CANCELING_CONTRACT ends (earlier versions refunded nothing).
+  assert.equal(game.data.profile.coins, coins + refund);
+  game.advance(14_000);
+  assert.deepEqual([game.takeRefunded(), game.takeRefunded()], [[1], []], "reported once");
+  assert.equal(game.data.profile.coins, coins + refund, "paid once");
   assert.equal(game.collect(1, 20_000), null, "no rent after a cancel");
 });
 
@@ -75,6 +84,33 @@ test("cancel contract: houses waiting, signing or with rent to collect cannot be
   const copy = new GameState(JSON.parse(JSON.stringify(r.game.snapshot())), defs, rules);
   copy.advance(20_000);
   assert.equal(copy.item(1).state.mode, Mode.WaitingForContract);
+});
+
+test("cancel contract: saving and loading before, during and after the 3 s pays the refund exactly once", () => {
+  const { game, refund } = rentingHouse();
+  const reload = (g) => new GameState(migrateSave(JSON.parse(JSON.stringify(g.snapshot()))), defs, rules);
+  const coins = game.data.profile.coins;
+  game.cancelContract(1, 10_000);
+  let g = reload(game);
+  g.advance(11_500);
+  g = reload(g);
+  assert.equal(g.data.profile.coins, coins);
+  g.advance(13_000);
+  assert.equal(g.data.profile.coins, coins + refund);
+  g = reload(g);
+  g.advance(60_000);
+  assert.equal(g.data.profile.coins, coins + refund);
+  assert.equal(g.cancelContract(1, 60_000), false);
+});
+
+test("cancel contract: a save made while cancelling before the refund existed (no contract) loads and pays nothing", () => {
+  const { game } = rentingHouse();
+  game.item(1).state = { mode: Mode.CancelingContract, timeMs: 3000, savedAt: 10_000 };
+  const old = new GameState(migrateSave(JSON.parse(JSON.stringify(game.snapshot()))), defs, rules);
+  const coins = old.data.profile.coins;
+  old.advance(20_000);
+  assert.equal(old.item(1).state.mode, Mode.WaitingForContract);
+  assert.equal(old.data.profile.coins, coins);
 });
 
 // --- Move (ToolMove, PopupConfirmMove, PopupPayMove) ---
@@ -139,7 +175,7 @@ test("move service: servicesDefinitions move = 24 h for 10 gold; stored next to 
   assert.equal(offers.length, 1);
   assert.equal(offers[0].hours, 24);
   assert.equal(offers[0].priceCash, 10);
-  assert.deepEqual(emptyServices().move, { until: 0, waitUntil: {} });
+  assert.deepEqual(emptyServices().move, { until: 0, waitUntil: {}, renewal: false });
   assert.equal(parseServicesData(JSON.stringify({ move: { until: 5 } })).move.until, 5);
   assert.equal(parseServicesData(JSON.stringify({ moneyCollector: { until: 9 } })).move.until, 0, "older saves without move");
 });
@@ -195,6 +231,7 @@ test("Special Offer: the badge text keeps the original rotation (ItemService) th
 
 test("shop cards: wonders use shop_box_wonder, every locked card shop_box_locked (ItemContent*.getBox)", () => {
   assert.equal(shopBoxLayout("wonder", false), "shop_box_wonder");
+  assert.equal(shopBoxLayout("club", false), "shop_box_crew");
   assert.equal(shopBoxLayout("house", false), "shop_box");
   assert.equal(shopBoxLayout("commerce", false), "shop_box");
   assert.equal(shopBoxLayout("decoration", false), "shop_box");
@@ -227,9 +264,9 @@ test("desktop page: no touch controls; the local profile button is labelled; the
   const src = ["src/main.ts", "src/scenes/CityScene.ts", ...["BottomBar", "Toolbar", "Hud", "ProfilePanel"].map((n) => `src/ui/${n}.ts`)].map(text).join("\n");
   assert.doesNotMatch(html + css + src, /joystick|virtualStick|touchstart|addPointer\(/i);
   assert.doesNotMatch(src, /input\.addPointer|activePointers\s*:/);
-  assert.match(text("src/ui/ProfilePanel.ts"), /textContent: "Local Profile"/);
+  assert.match(text("src/ui/ProfilePanel.ts"), /className: "profile-toggle", type: "button", textContent: "Trainer"/);
   assert.doesNotMatch(css, /\.profile-toggle \{[^}]*border-radius: 50%/, "no unlabelled round button on the map");
   assert.match(html, /<div id="loading-screen"><img src="assets\/icons\/Background_loading\.png"/);
   const scene = text("src/scenes/CityScene.ts");
-  assert.equal((scene.match(/location\.(assign|replace)\(/g) ?? []).length, 2, "only leaveCity navigates");
+  assert.doesNotMatch(src + scene + text("src/scenes/PhaserStage.ts"), /location\.(assign|replace|reload|href =)/, "cities are switched without loading the page again");
 });

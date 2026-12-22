@@ -1,18 +1,16 @@
-import { ItemDefinition } from "../game/definitions.js";
+import { ItemDefinition, ItemKind } from "../game/definitions.js";
 import { ITEMS_PER_PAGE, SHOP_TABS, SpecialTab, boxPosition, shopPriceLabel } from "../game/shop.js";
 import { PanelLayout, SwfPanel, UiFrames } from "./SwfPanel.js";
-import { shopInfoSymbol, shopInfoTexts } from "./shopInfo.js";
+import { ItemInfoBox } from "./ItemInfoBox.js";
 
-// ItemContent.TOOLTIP_DELAY.
-const TOOLTIP_DELAY_MS = 200;
 
 export interface ShopEntry {
   def: ItemDefinition;
   locked: boolean;
   lockReason: "level" | "fan" | "expired" | "other" | null;
   affordable: boolean;
-  // Storage boxes show the stack size instead of a price.
-  label?: string;
+  // Gold that opens a locked item before its level, if it can be opened.
+  unlockPrice: number | null;
 }
 
 export interface ShopSource {
@@ -34,8 +32,11 @@ export class ShopPanel {
   private tab = 0;
   private page = 0;
   private list: ShopEntry[] = [];
-  private info: HTMLElement | null = null;
-  private infoTimer = 0;
+  private readList: () => ShopEntry[] = () => [];
+  private info: ItemInfoBox;
+  // The tutorial sells one item: only its tab and its button work.
+  private only: { kind: ItemKind; sku: string } | null = null;
+  private onlyButton: HTMLElement | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -44,8 +45,10 @@ export class ShopPanel {
     private readonly source: ShopSource,
     private readonly onBuy: (sku: string) => void,
     private readonly onClose: () => void,
+    private readonly onUnlock: (sku: string) => void,
   ) {
     this.shop = new SwfPanel(layouts.shop, ui, source.specials ? HIDDEN_SHOP_LAYERS : HIDDEN_STORAGE_LAYERS);
+    this.info = new ItemInfoBox(this.shop.root, layouts, ui, (tid, fb) => source.text(tid, fb));
     this.grid = document.createElement("div");
     this.grid.className = "shop-grid";
     this.shop.root.append(this.grid);
@@ -78,6 +81,30 @@ export class ShopPanel {
     this.host.hidden = true;
   }
 
+  // What the shop offers has changed; the player stays on the same page.
+  reload(): void {
+    if (!this.open) return;
+    this.list = this.readList();
+    this.turn(0);
+  }
+
+  destroy(): void {
+    this.info.hide();
+  }
+
+  setOnly(only: { kind: ItemKind; sku: string } | null): void {
+    this.only = only;
+    for (const t of SHOP_TABS) this.shop.setDisabled(t.sku, only !== null && only.kind !== t.kind);
+    if (this.source.specials) for (const area of ["area_featured", "area_new_items"]) this.shop.setDisabled(area, only !== null);
+  }
+
+  // What the player has to click next to buy the only item.
+  get onlyTarget(): HTMLElement | null {
+    if (!this.only) return null;
+    const tab = SHOP_TABS.find((t) => t.kind === this.only!.kind)!;
+    return SHOP_TABS[this.tab] === tab ? this.onlyButton : this.shop.layer(tab.sku) ?? null;
+  }
+
   private turn(dir: number): void {
     const pages = Math.max(1, Math.ceil(this.list.length / ITEMS_PER_PAGE));
     this.page = Math.min(pages - 1, Math.max(0, this.page + dir));
@@ -87,15 +114,17 @@ export class ShopPanel {
   private showTab(i: number): void {
     this.tab = i;
     this.page = 0;
-    SHOP_TABS.forEach((t, k) => this.shop.setSelected(t.sku, k === i));
-    this.list = this.source.entries(SHOP_TABS[i].kind);
+    SHOP_TABS.forEach((t, k) => this.shop.setActiveTab(t.sku, k === i));
+    this.readList = () => this.source.entries(SHOP_TABS[i].kind);
+    this.list = this.readList();
     this.render();
   }
 
   private showSpecial(tab: SpecialTab): void {
     this.page = 0;
-    SHOP_TABS.forEach((t) => this.shop.setSelected(t.sku, false));
-    this.list = this.source.specials!(tab);
+    SHOP_TABS.forEach((t) => this.shop.setActiveTab(t.sku, false));
+    this.readList = () => this.source.specials!(tab);
+    this.list = this.readList();
     this.render();
   }
 
@@ -139,7 +168,8 @@ export class ShopPanel {
   }
 
   private render(): void {
-    this.hideInfo();
+    this.info.hide();
+    this.onlyButton = null;
     this.grid.replaceChildren();
     const start = this.page * ITEMS_PER_PAGE;
     this.list.slice(start, start + ITEMS_PER_PAGE).forEach((e, k) => this.grid.append(this.box(e, start + k)));
@@ -177,7 +207,11 @@ export class ShopPanel {
       (box.layer("image") ?? box.root.firstElementChild)?.after(holder);
     }
     if (e.locked) {
-      box.setVisible("fan", e.lockReason === "fan");
+      box.setVisible("fan", e.lockReason === "fan" || e.unlockPrice !== null);
+      if (e.unlockPrice !== null) {
+        box.setText("fan/ButtonText/Caption", this.source.text("TID_PLAY_MMA", "Unlock"), true);
+        box.makeButton("fan", () => this.onUnlock(e.def.sku));
+      }
       const label = e.lockReason === "level"
         ? this.source.text("TID_POPUP_LEVEL_TEXT", "Level %U").replace("%U", e.def.attributes.level ?? "")
         : e.lockReason === "expired" ? this.source.text("TID_LIMITED_TIME", "Limited time!") : this.source.text("TID_GEN_LOCKED", "Locked");
@@ -186,7 +220,7 @@ export class ShopPanel {
       box.setText("Xp", "+" + (e.def.attributes.exp ?? "0"), true);
       const coins = Number(e.def.attributes.constructionCoins ?? 0);
       const cash = Number(e.def.attributes.constructionCash ?? 0);
-      const price = e.label ?? (cash > 0 ? String(cash) : coins === 0 ? this.source.text("TID_GEN_FREE", "Free") : shopPriceLabel(coins));
+      const price = cash > 0 ? String(cash) : coins === 0 ? this.source.text("TID_GEN_FREE", "Free") : shopPriceLabel(coins);
       box.setText("unlock_FC/ButtonText/Caption", price, true);
       // No discounts offline: the offer star and the struck-out old price stay hidden.
       for (const path of ["unlock_FC/ButtonText/offer/text", "unlock_FC/ButtonText/old_prize/text"]) {
@@ -207,52 +241,18 @@ export class ShopPanel {
         if (!e.affordable) btn.classList.add("unaffordable");
       }
       box.makeButton("unlock_FC", () => this.onBuy(e.def.sku));
-      box.root.addEventListener("pointerenter", () => {
-        window.clearTimeout(this.infoTimer);
-        this.infoTimer = window.setTimeout(() => this.showInfo(e.def, box.root), TOOLTIP_DELAY_MS);
-      });
-      box.root.addEventListener("pointerleave", () => this.hideInfo());
+      if (this.only) {
+        box.setDisabled("unlock_FC", e.def.sku !== this.only.sku);
+        if (e.def.sku === this.only.sku) this.onlyButton = btn ?? null;
+      }
+      this.info.attach(box.root, e.def);
     }
     return box.root;
   }
-
-  // ItemContentUnlocked.showInfoBox: anchored 15 px inside the box's right edge at its vertical centre; InfoBox.show
-  // uses the _right box unless it would leave the stage, then the _left box shifted back by the box width - 20.
-  private showInfo(def: ItemDefinition, boxEl: HTMLElement): void {
-    this.hideInfo();
-    const symbol = shopInfoSymbol(def);
-    const right = symbol ? this.layouts[symbol + "right"] : undefined;
-    if (!symbol || !right) return;
-    const base = this.shop.root.getBoundingClientRect();
-    const r = Array.from(boxEl.children).reduce((acc, c) => {
-      const b = c.getBoundingClientRect();
-      return { l: Math.min(acc.l, b.left), t: Math.min(acc.t, b.top), r: Math.max(acc.r, b.right), b: Math.max(acc.b, b.bottom) };
-    }, { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity });
-    const x = r.r - 15;
-    const y = (r.t + r.b) / 2;
-    const rightWidth = Math.max(...Object.values(right.layers).map((l) => l.x + l.w));
-    const useLeft = x + rightWidth > window.innerWidth;
-    const layout = useLeft ? this.layouts[symbol + "left"] : right;
-    const p = new SwfPanel(layout, this.ui);
-    for (const [path, value] of Object.entries(shopInfoTexts(def, (tid, fb) => this.source.text(tid, fb)))) p.setText(path, value, true);
-    const ax = useLeft ? x - (r.r - r.l - 20) : x;
-    p.root.style.left = `${ax - base.left + p.minX}px`;
-    p.root.style.top = `${y - base.top + p.minY}px`;
-    p.root.classList.add("shop-info");
-    this.shop.root.append(p.root);
-    this.info = p.root;
-  }
-
-  private hideInfo(): void {
-    window.clearTimeout(this.infoTimer);
-    this.info?.remove();
-    this.info = null;
-  }
 }
 
-// ItemContentUnlocked.getBox: shop_box_wonder for wonders (shop_box_crew for crew clubs, which the shop does not
-// list), shop_box otherwise; every locked variant (ItemContentLocked and its subclasses) uses shop_box_locked.
-export function shopBoxLayout(kind: string, locked: boolean): "shop_box" | "shop_box_wonder" | "shop_box_locked" {
+// ItemContentUnlocked.getBox: shop_box_wonder for wonders, shop_box_crew for clubs, shop_box otherwise; every locked variant (ItemContentLocked and its subclasses) uses shop_box_locked.
+export function shopBoxLayout(kind: string, locked: boolean): "shop_box" | "shop_box_wonder" | "shop_box_crew" | "shop_box_locked" {
   if (locked) return "shop_box_locked";
-  return kind === "wonder" ? "shop_box_wonder" : "shop_box";
+  return kind === "wonder" ? "shop_box_wonder" : kind === "club" ? "shop_box_crew" : "shop_box";
 }

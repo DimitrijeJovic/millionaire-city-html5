@@ -13,11 +13,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font-f
 .hud-right { left: 100%; }
 .hud-layer, .hud-text { position: absolute; white-space: nowrap; overflow: visible; }
 .hud-text { user-select: none; }
+.hud-service { pointer-events: auto; }
+.tip-box { position: absolute; box-sizing: border-box; width: max-content; max-width: 213px; padding: 5px 8px; border: 3px solid #992f00; border-radius: 10px;
+  background: #fff08d; color: #4b1400; font: 12px "HelveticaRounded LT Std Bd", Arial, sans-serif; }
 #info-panel { z-index: 3; top: 72px; }
 #contract-panel { position: fixed; left: 50%; top: 50%; z-index: 5; }
 .contract-item.swf-button:hover { transform: scale(1.05); }
 .contract-item, .contract-info { position: absolute; }
 .contract-info, .shop-info { pointer-events: none; }
+/* DynamicButton.disable: saturation 0. */
+#collectibles-panel .swf-disabled, .vault-bar .swf-disabled, #bonus-popup .swf-disabled, #tutorial-panel .swf-disabled, .tutorial #shop-panel .swf-disabled { filter: grayscale(1); }
+.collection-list { position: absolute; overflow: hidden; }
+.collection-track { position: absolute; left: 0; top: 0; transition: transform .16s linear; }
+#gift-layer { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 6; pointer-events: none; }
 .swf-disabled { cursor: default; }
 .swf-panel { position: absolute; left: 0; top: 0; }
 .swf-layer, .swf-text { position: absolute; white-space: nowrap; user-select: none; }
@@ -25,7 +33,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font-f
 .swf-button { cursor: pointer; }
 #toolbar { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
 #toolbar .swf-button { pointer-events: auto; }
-#shop-panel, #storage-panel { position: fixed; left: 50%; top: 50%; z-index: 5; }
+#shop-panel, #storage-panel, #collectibles-panel { position: fixed; left: 50%; top: 50%; z-index: 5; }
 .shop-grid { position: absolute; left: 0; top: 0; }
 .shop-icon { position: absolute; left: 0; top: 0; }
 .shop-currency { position: absolute; width: 24px; height: 24px; background: no-repeat center / contain; pointer-events: none; }
@@ -37,7 +45,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font-f
   background: no-repeat center / contain transparent; }
 .mission-icon.reached { animation: mission-blink 1s ease-in-out infinite; }
 @keyframes mission-blink { 50% { transform: scale(1.12); } }
-#popup-host, #level-popup { position: fixed; left: 50%; top: 50%; z-index: 6; }
+#popup-host, #bonus-popup, #level-popup { position: fixed; left: 50%; top: 50%; z-index: 6; }
+/* A bonus must be taken before the game goes on: nothing behind its popup can be clicked. */
+#bonus-popup::before { content: ""; position: fixed; inset: 0; }
 .mission-popup-icon { position: absolute; background: no-repeat center / contain; pointer-events: none; }
 .swf-input { position: absolute; border: 0; background: transparent; outline: none; padding: 0 4px; }
 .swf-panel.disabled { opacity: .5; }
@@ -57,40 +67,145 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font-f
 #rain-front { z-index: 7; }
 .rain-note { position: absolute; left: 0; top: 0; will-change: transform; }
 .mission-feed-image { background-size: contain; }
-/* Local Profile Settings (desktop build, not original): a labelled button at the top centre, where the original
-   HUD has nothing, instead of the unlabelled round button that sat on the map. */
-#profile-host { position: fixed; left: 50%; top: 6px; z-index: 4; transform: translateX(-50%); }
-.profile-toggle { display: block; height: 24px; padding: 0 10px 0 26px; border-radius: 12px; border: 2px solid #c79a2b; font: bold 12px Arial, sans-serif;
-  color: #3b2a07; white-space: nowrap; background: #fffbe8 radial-gradient(circle at 13px 8px, #c79a2b 0 3px, transparent 4px),
-  radial-gradient(ellipse 7px 5px at 13px 17px, #c79a2b 0 6px, transparent 7px);
-  box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; opacity: .85; }
-.profile-toggle:hover, .profile-toggle:focus-visible, .profile-toggle.active { opacity: 1; }
-.profile-toggle:focus-visible { outline: 2px solid #3b2a07; outline-offset: 2px; }
-.profile-panel { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); width: 300px; max-height: calc(100vh - 60px); overflow: auto; padding: 10px 12px;
-  background: #fffbe8; border: 2px solid #c79a2b; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.3); color: #3b2a07; font-size: 13px; }
-.profile-panel h2 { margin: 0 0 8px; font-size: 15px; }
-.profile-row { display: flex; gap: 10px; align-items: flex-start; }
-.profile-picture { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; border: 1px solid #c79a2b; flex: none; }
-.profile-picture.empty { background: #f1e3b5; }
-.profile-field { display: grid; gap: 2px; margin-bottom: 6px; font-weight: bold; }
-.profile-field input { font: inherit; font-weight: normal; padding: 3px 4px; border: 1px solid #c79a2b; border-radius: 3px; background: #fff; min-width: 0; }
-.profile-buttons, .profile-resource { display: flex; flex-wrap: wrap; gap: 4px; align-items: end; margin-bottom: 6px; }
-.profile-resource .profile-field { flex: 1 1 100%; margin-bottom: 0; }
-.profile-panel button { font: inherit; padding: 3px 8px; border: 1px solid #a57c1b; border-radius: 4px; background: #f6d77c; color: #3b2a07; cursor: pointer; }
-.profile-panel button:hover { background: #ffe79e; }
-.profile-summary { margin: 6px 0; padding-top: 6px; border-top: 1px solid #e5cf8f; }
-.profile-status { min-height: 1.2em; color: #2d6a14; }
-.profile-status.error { color: #b00000; }
+/* Trainer (desktop build, not original): a labelled button at the top centre, where the original HUD has nothing, opens a
+   window in the colours of the game's shop. The fonts of the game have no letters č, ć, š, ž and đ, so it uses Segoe UI. */
+/* Above the shop, below the popups. */
+#profile-host { position: fixed; left: 50%; top: 6px; z-index: 5; transform: translateX(-50%); font-family: "Segoe UI", system-ui, sans-serif;
+  --ink: #14365c; --ink-soft: #3d5f86; --sky: #1c6bb5; --sky-dark: #14528d; --page: #f3f9ff; --panel: #c1defe; --line: #a9cbee; --go: #37790f; --go-dark: #2a5f0a;
+  --stop: #b3201b; }
+.profile-toggle { display: block; height: 26px; padding: 0 16px; border-radius: 13px; border: 2px solid #fff; font: 600 13px/1 "Segoe UI", system-ui, sans-serif;
+  color: #fff; white-space: nowrap; background: var(--sky); box-shadow: 0 2px 5px rgba(20,54,92,.4); cursor: pointer; }
+.profile-toggle:hover, .profile-toggle.active { background: var(--sky-dark); }
+.profile-panel { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); display: flex; flex-direction: column; box-sizing: border-box;
+  width: min(500px, calc(100vw - 16px)); height: min(620px, calc(100vh - 48px)); overflow: hidden; border-radius: 14px; background: var(--panel); color: var(--ink);
+  box-shadow: 0 10px 28px rgba(20,54,92,.45); font-size: 14px; line-height: 1.4; accent-color: var(--sky); caret-color: var(--sky); }
+.profile-panel[hidden], .trainer-page[hidden] { display: none; }
+/* The popups of the game open in the same place; the Trainer comes back when they are closed. */
+#popup-host:not([hidden]) ~ #profile-host .profile-panel, #bonus-popup:not([hidden]) ~ #profile-host .profile-panel,
+#level-popup:not([hidden]) ~ #profile-host .profile-panel { display: none; }
+.profile-panel ::selection { background: var(--sky); color: #fff; }
+.profile-panel :focus-visible, .profile-toggle:focus-visible { outline: 3px solid #ffb300; outline-offset: 1px; }
+.trainer-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px 18px; background: var(--sky); color: #fff; }
+.trainer-header h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.trainer-close { position: relative; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.trainer-close:hover { background: var(--sky-dark); }
+.trainer-close::before, .trainer-close::after { content: ""; position: absolute; left: 7px; top: 13px; width: 14px; height: 2px; border-radius: 1px; background: #fff; transform: rotate(45deg); }
+.trainer-close::after { transform: rotate(-45deg); }
+.trainer-tabs { display: flex; gap: 4px; padding: 0 12px; background: var(--sky); }
+.trainer-tabs button { flex: 1 1 auto; padding: 8px 6px 9px; border: 0; border-radius: 9px 9px 0 0; background: var(--sky-dark); color: #fff; font: 600 13px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap; cursor: pointer; transition: background .15s ease-out; }
+.trainer-tabs button:hover { background: #0f4375; }
+.trainer-tabs button[aria-selected="true"] { background: var(--page); color: var(--ink); }
+.trainer-tabs button:focus-visible { outline-offset: -4px; }
+.trainer-page { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0 18px 18px; background: var(--page); scrollbar-color: var(--sky) transparent; scrollbar-width: thin; }
+.trainer-section { padding-top: 18px; }
+.trainer-section + .trainer-section { margin-top: 18px; border-top: 1px solid var(--line); }
+.trainer-section h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+.trainer-note { margin: 8px 0; color: var(--ink-soft); font-size: 13px; }
+.trainer-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.trainer-button { display: inline-block; box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+  font: 600 13px/18px "Segoe UI", system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background .15s ease-out, border-color .15s ease-out; }
+.trainer-button:hover { background: var(--panel); border-color: var(--sky); }
+.trainer-button:active { background: var(--line); }
+.trainer-button.primary { border-color: var(--go); background: var(--go); color: #fff; }
+.trainer-button.primary:hover, .trainer-button.primary:active { border-color: var(--go-dark); background: var(--go-dark); }
+.trainer-button.danger { border-color: var(--stop); background: var(--stop); color: #fff; }
+.trainer-button.danger:hover, .trainer-button.danger:active { border-color: #8c1511; background: #8c1511; }
+.trainer-button:disabled { border-color: var(--line); background: transparent; color: var(--ink-soft); cursor: default; }
+.profile-panel input[type="text"] { box-sizing: border-box; min-width: 0; height: 30px; padding: 0 9px; border: 1px solid #7d9fc4; border-radius: 8px; background: #fff; color: var(--ink);
+  font: 14px "Segoe UI", system-ui, sans-serif; }
+.profile-panel input[aria-invalid="true"] { border-color: var(--stop); }
+.trainer-field { display: grid; gap: 3px; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+/* The file input stays reachable by keyboard; its label is the button. */
+.trainer-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.trainer-button:focus-within { outline: 3px solid #ffb300; outline-offset: 1px; }
+.trainer-profiles { margin: 0; padding: 0; list-style: none; }
+.trainer-profiles li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.trainer-profiles li:last-child { border-bottom: 0; }
+.trainer-profiles .trainer-row { flex: none; flex-wrap: nowrap; }
+.trainer-profile-text { min-width: 0; overflow-wrap: anywhere; }
+.trainer-profile-city { color: var(--ink-soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.trainer-badge { margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: var(--sky); color: #fff; font-size: 12px; font-weight: 600; }
+.trainer-question { flex: 1 1 auto; }
+.trainer-question p { margin: 0 0 8px; }
+.trainer-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; padding: 0; border: 0; }
+.trainer-choices legend { padding: 0 0 3px; font-size: 13px; font-weight: 600; }
+.trainer-choice { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+.trainer-choice:has(input:checked) { border-color: var(--sky); background: #ddeeff; }
+.trainer-choice small, .trainer-option small { display: block; color: var(--ink-soft); font-size: 13px; }
+.trainer-choice b, .trainer-option b { font-weight: 600; }
+.trainer-choice input { margin: 3px 0 0; }
+.trainer-resource + .trainer-resource { margin-top: 16px; }
+.trainer-resource-head { display: flex; gap: 7px; align-items: center; margin-bottom: 6px; }
+.trainer-total { margin-left: auto; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trainer-icon { width: 22px; height: 22px; background: no-repeat center / contain; }
+.trainer-icon.money { background-image: url("../assets/icons/cash.png"); }
+.trainer-icon.gold { background-image: url("../assets/icons/gold.png"); }
+.trainer-icon.xp { background: #e88a00; clip-path: polygon(50% 4%, 62% 36%, 97% 38%, 70% 60%, 79% 94%, 50% 75%, 21% 94%, 30% 60%, 3% 38%, 38% 36%); }
+.trainer-presets { display: flex; gap: 6px; margin-bottom: 6px; }
+.trainer-presets .trainer-button { flex: 1 1 0; padding: 5px 4px; font-variant-numeric: tabular-nums; }
+.trainer-resource input { flex: 1 1 90px; font-variant-numeric: tabular-nums; }
+.trainer-identity { display: grid; grid-template-columns: 86px 1fr; gap: 14px; }
+.trainer-picture { display: grid; place-items: center; width: 86px; height: 86px; overflow: hidden; border-radius: 8px; background: var(--panel); color: var(--ink-soft); font-size: 13px; }
+.trainer-picture img { width: 100%; height: 100%; object-fit: cover; }
+.trainer-save-state { color: var(--go); font-size: 13px; font-weight: 600; }
+.trainer-save-state.unsaved { color: var(--stop); }
+.trainer-identity + .trainer-row { margin-bottom: 10px; }
+.trainer-option { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 8px 0; cursor: pointer; }
+.trainer-option:has(input:disabled) { cursor: default; }
+.trainer-switch { position: relative; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 12px; background: #6b88a8; appearance: none; cursor: pointer; transition: background .18s ease-out; }
+.trainer-switch::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .18s ease-out; }
+.trainer-switch:checked { background: var(--go); }
+.trainer-switch:checked::before { transform: translateX(18px); }
+.trainer-switch:disabled { opacity: .45; cursor: default; }
+.trainer-section h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; }
+.trainer-gifts { margin: 0; padding: 0; list-style: none; }
+.trainer-gifts li { display: flex; gap: 12px; align-items: center; padding: 6px 0; }
+.trainer-gifts li > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }
+.trainer-gifts b { font-weight: 600; }
+.trainer-gifts small { display: block; color: var(--ink-soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.trainer-gift-picture { position: relative; flex: none; display: block; width: 60px; height: 52px; overflow: hidden; }
+.trainer-gift-picture > span { position: absolute; left: 50%; top: 50%; }
+.trainer-decorations { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.trainer-decoration { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+  font: 13px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; transition: background .15s ease-out, border-color .15s ease-out; }
+.trainer-decoration:hover { background: var(--panel); border-color: var(--sky); }
+.trainer-decoration:disabled { background: transparent; border-color: var(--line); color: var(--ink-soft); cursor: default; }
+.trainer-decoration:disabled .trainer-gift-picture { opacity: .45; }
+.trainer-status { flex: none; box-sizing: border-box; min-height: 38px; padding: 9px 18px; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 600; }
+.trainer-status:empty { background: var(--page); }
+.trainer-status.error { background: var(--stop); color: #fff; }
+.trainer-found .trainer-profiles { margin: 6px 0; }
+@media (max-width: 460px) {
+  .trainer-choices { grid-template-columns: 1fr; }
+  .trainer-profiles li { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-panel * { transition: none !important; }
+}
 .shop-special-image { position: absolute; pointer-events: none; background: no-repeat center bottom / contain; }
 .shop-special-icon { position: relative; margin: 0 auto; transform-origin: 50% 0; }
 .shop-special-title { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 15px "Challenge Bold LET", Arial, sans-serif;
   color: #fff; text-shadow: 0 0 2px #446422, 0 0 2px #446422, 0 1px 1px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #visit-banner { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3; padding: 4px 12px; border-radius: 12px;
   background: rgba(255, 251, 232, .92); border: 2px solid #c79a2b; color: #3b2a07; font: bold 13px Arial, sans-serif; pointer-events: none; white-space: nowrap; }
-.profile-option { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0; font-size: 12px; }
 /* The original loading page (pages/Background_loading.png on the white stage), shown until the city is drawn and
    while switching cities, instead of an empty white page. */
 #loading-screen { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #fff; }
 #loading-screen[hidden] { display: none; }
 #loading-screen img { width: min(1140px, 100vw, 126.67vh); height: auto; }
 .storage-area { position: absolute; overflow: hidden; }
+/* PopupStandard: the window of a new club grows with its content. */
+.crew-window, .crew-window > * { position: absolute; }
+.crew-frame { inset: 0; border-style: solid; box-sizing: border-box; }
+.crew-description { text-align: center; font-family: "HelveticaRounded LT Std Bd"; color: #013343; }
+.library-button { position: absolute; width: 0; height: 0; }
+/* Tutorial: the advisor's popup stays in the corner (PopupTutorial.createBox) and leaves the map free. */
+#tutorial-panel { position: fixed; left: 172px; top: 230px; z-index: 4; }
+.tutorial-popup { transform-origin: 170px 192px; animation: tutorial-open .35s cubic-bezier(.175, .885, .32, 1.275); }
+@keyframes tutorial-open { from { transform: scale(.2); opacity: 0; } }
+.tutorial-flash { pointer-events: none; }
+#tutorial-arrow { position: fixed; left: 0; top: 0; z-index: 8; pointer-events: none; }
+#toolbar .tool-disabled { filter: grayscale(1); pointer-events: none; }
+.tutorial .friends-bar, .tutorial .friends-bar * { pointer-events: none !important; }
+.tutorial .friends-bar { filter: grayscale(1); }

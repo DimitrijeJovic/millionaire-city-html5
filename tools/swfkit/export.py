@@ -2,6 +2,7 @@
 
 Usage: python -I export.py <file.swf> <out_dir> <symbol> [<symbol> ...]
 Writes <out_dir>/<symbol>.html, <out_dir>/<symbol>.json and <out_dir>/bitmaps/<swf>_<id>.png."""
+import functools
 import hashlib
 import json
 import os
@@ -55,13 +56,24 @@ def char_bounds(r, cid, frame, m):
     return out
 
 
-def path_bounds(r, sprite, path):
-    """Bounds in px of the named instance path inside a sprite's first frame (also for invisible shapes)."""
+def file_name(symbol):
+    """Base name of the files exported for a symbol; child paths and '#<id>' are not usable in file URLs."""
+    return symbol.replace('/', '.').replace('#', 'char')
+
+
+@functools.lru_cache(maxsize=2)
+def _movie(swf_path):
+    return swfparse.Movie(swf_path)
+
+
+def path_bounds(r, sprite, path, frame=0):
+    """Bounds in px of the named instance path inside a frame of a sprite (also for invisible shapes)."""
     m = swfparse.IDENTITY
     cur = sprite
     entry = None
     for name in path.split('/'):
-        entry = next((e for e in r.display_list(cur, 0).values() if e.get('name') == name), None)
+        entry = next((e for e in r.display_list(cur, frame).values() if e.get('name') == name), None)
+        frame = 0
         if entry is None:
             return None
         m = svgexport.mat_mul(m, entry['matrix'])
@@ -74,7 +86,7 @@ def path_bounds(r, sprite, path):
 
 class Exporter:
     def __init__(self, swf_path, out_dir, frozen_children=False):
-        self.movie = swfparse.Movie(swf_path)
+        self.movie = _movie(swf_path)
         self.out_dir = out_dir
         self.swf_name = os.path.splitext(os.path.basename(swf_path))[0]
         self.bitmap_dir = os.path.join(out_dir, 'bitmaps')
@@ -103,28 +115,41 @@ class Exporter:
     def bitmap_href(self, cid):
         return self._bitmap(cid)['file']
 
-    def export(self, symbol, layers=False, explode=()):
-        """Exports every timeline frame, or with layers=True every top-level child of frame 0 as its own
-        'frame' on a shared canvas (named by instance name), so a UI can show and hide parts."""
-        cid = self.movie.symbols[symbol]
+    def _character(self, symbol):
+        """Character id of a symbol, of a named child ('collectableItemGroup/item1') or of '#<id>'."""
+        if symbol.startswith('#'):
+            return int(symbol[1:])
+        name, *children = symbol.split('/')
+        cid = self.movie.symbols[name]
+        for child in children:
+            entries = self.renderer.display_list(self.movie.char(cid)[1], 0).values()
+            cid = next(e['char'] for e in entries if e.get('name') == child)
+        return cid
+
+    def export(self, symbol, layers=False, explode=(), frame=0, exclude=()):
+        """Exports every timeline frame, or with layers=True every top-level child of one frame as its own
+        'frame' on a shared canvas (named by instance name), so a UI can show and hide parts. `exclude` leaves
+        children out of a timeline export."""
+        cid = self._character(symbol)
+        base_name = file_name(symbol)
         kind, sprite = self.movie.char(cid)
         layer_list = []
         if layers:
             # Each layer: (target path, frame overrides, excluded subtrees, name). `explode` entries such as
             # "name_city/arrow_down_red@2" become their own layers and are removed from their parent layer.
-            dl = self.renderer.display_list(sprite, 0)
+            dl = self.renderer.display_list(sprite, frame)
             exploded = []
             for spec in explode:
-                path, _, frame = spec.partition('@')
-                exploded.append((path, int(frame) - 1 if frame else None, spec))
+                path, _, child_frame = spec.partition('@')
+                exploded.append((path, int(child_frame) - 1 if child_frame else None, spec))
             ex_paths = sorted({p for p, _, _ in exploded})
             for d in sorted(dl):
                 if 'clip_depth' in dl[d]:
                     continue
                 name = dl[d].get('name') or '#%d' % dl[d]['char']
                 layer_list.append((name, {}, tuple(x for x in ex_paths if x.startswith(name + '/')), name))
-            for path, frame, spec in exploded:
-                layer_list.append((path, {path: frame} if frame is not None else {},
+            for path, child_frame, spec in exploded:
+                layer_list.append((path, {path: child_frame} if child_frame is not None else {},
                                    tuple(x for x in ex_paths if x.startswith(path + '/')), spec))
             count = len(layer_list)
         elif kind == 'sprite':
@@ -141,13 +166,15 @@ class Exporter:
             if layers:
                 target, overrides, excluded, _ = layer_list[f]
                 self.renderer.target, self.renderer.frame_override, self.renderer.exclude = target, overrides, excluded
-                body = self.renderer.sprite_frame_svg(doc, sprite, 0, svgexport.IDENT_CX, swfparse.IDENTITY)
+                body = self.renderer.sprite_frame_svg(doc, sprite, frame, svgexport.IDENT_CX, swfparse.IDENTITY)
                 self.renderer.target, self.renderer.frame_override, self.renderer.exclude = None, {}, ()
             elif kind == 'sprite':
+                self.renderer.exclude = tuple(exclude)
                 body = self.renderer.sprite_frame_svg(doc, sprite, f, svgexport.IDENT_CX, swfparse.IDENTITY)
+                self.renderer.exclude = ()
             else:
                 body = self.renderer.char_svg(doc, cid, 0, svgexport.IDENT_CX, swfparse.IDENTITY)
-            b = char_bounds(self.renderer, cid, 0 if layers else f, swfparse.IDENTITY)
+            b = char_bounds(self.renderer, cid, frame if layers else f, swfparse.IDENTITY)
             bounds = union(bounds, b)
             frames_svg.append((doc, body))
             if layers:
@@ -173,7 +200,7 @@ class Exporter:
         os.makedirs(self.out_dir, exist_ok=True)
         parts = []
         for start in range(0, len(svgs), FRAMES_PER_PAGE):
-            name = symbol + ('.html' if start == 0 else '.part%d.html' % (start // FRAMES_PER_PAGE))
+            name = base_name + ('.html' if start == 0 else '.part%d.html' % (start // FRAMES_PER_PAGE))
             html = ['<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}'
                     'svg{position:absolute;left:0;top:0;display:none}</style></head><body>']
             for i, svg in enumerate(svgs[start:start + FRAMES_PER_PAGE], start):
@@ -186,14 +213,14 @@ class Exporter:
         for s in stats:
             for k, v in s['filters_skipped'].items():
                 skipped[k] = skipped.get(k, 0) + v
-        meta = {'swf': self.swf_name, 'symbol': symbol, 'char': cid, 'frames': count, 'frame_rate_declared': self.movie.frame_rate,
+        meta = {'swf': self.swf_name, 'symbol': base_name, 'char': cid, 'frames': count, 'frame_rate_declared': self.movie.frame_rate,
                 'origin_px': [-x0, -y0], 'canvas_px': [w, h], 'labels': labels, 'sounds': sounds,
                 'skipped': {'filters': skipped, 'text': sum(s['text_skipped'] for s in stats),
                             'buttons': sum(s['button_skipped'] for s in stats)},
                 'bitmaps': {str(k): v for k, v in self.bitmap_info.items() if v},
                 'text_fields': text_fields, 'pages': parts, 'layers': [lay[3] for lay in layer_list],
-                'layer_bounds_px': {lay[3]: path_bounds(self.renderer, sprite, lay[0]) for lay in layer_list} if layers else {}}
-        json.dump(meta, open(os.path.join(self.out_dir, symbol + '.json'), 'w'), indent=1)
+                'layer_bounds_px': {lay[3]: path_bounds(self.renderer, sprite, lay[0], frame) for lay in layer_list} if layers else {}}
+        json.dump(meta, open(os.path.join(self.out_dir, base_name + '.json'), 'w'), indent=1)
         return meta
 
 

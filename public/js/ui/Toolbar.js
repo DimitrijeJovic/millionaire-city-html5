@@ -8,7 +8,7 @@ const BUTTONS = {
 // InvestButton opens the investments. Both depend on the original server, so they only report that.
 const ACTIONS = { SpecialButton: "multifunction", InvestButton: "invest" };
 // Visitor role (ToolsBar for ROLE_VISITOR): Select, Go Home and the upgrade counter (UpgradeButton, the remaining
-// upgrades of this visit).
+// upgrades of this city).
 const VISITOR_BUTTONS = { SelectButton: "select" };
 const VISITOR_ACTIONS = { GohomeButton: "home" };
 const VISITOR_INFO = ["UpgradeButton"];
@@ -45,12 +45,29 @@ export class Toolbar {
         for (const [name, t] of Object.entries(this.visitor ? VISITOR_BUTTONS : BUTTONS))
             this.panel.setSelected(name, t === tool);
     }
-    // Puts a panel that shares the tool panel's registration point (MultifunctionBar) on the tool bar.
-    attach(child) {
-        this.panel.placeChild(child, [0, 0]);
+    // Puts a panel on the tool bar; the bars over a button (MultifunctionBar, VaultBar) share its registration point.
+    attach(child, at = [0, 0]) {
+        this.panel.placeChild(child, at);
         this.panel.root.append(child.root);
     }
-    // UpgradeButton caption: upgrades left in this visit.
+    // Centre of the vault button on the page, where kept gifts fly to.
+    vaultPosition() {
+        const r = this.panel.layer("VaultButton")?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight };
+    }
+    // ToolsBar.disableButton for every button that is not in `tools`; null enables all of them.
+    setEnabled(tools) {
+        const allowed = (tool) => tools === null || (tool !== undefined && tools.includes(tool));
+        for (const [name, tool] of Object.entries(BUTTONS))
+            this.panel.layer(name)?.classList.toggle("tool-disabled", !allowed(tool));
+        for (const name of Object.keys(ACTIONS))
+            this.panel.layer(name)?.classList.toggle("tool-disabled", !allowed());
+    }
+    button(tool) {
+        const name = Object.keys(BUTTONS).find((n) => BUTTONS[n] === tool);
+        return (name && this.panel.layer(name)) || null;
+    }
+    // UpgradeButton caption: upgrades left today in this city.
     setUpgradesLeft(n) {
         this.panel.setText("UpgradeButton/ButtonText/Caption", String(n), true);
     }

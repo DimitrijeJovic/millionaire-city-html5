@@ -24,11 +24,15 @@ export function cleanProfileName(name: string, fallback: string): string {
   return t || fallback;
 }
 
-// parseResourceDelta: a non-zero whole number within the adjustment limit, otherwise null.
-export function parseResourceDelta(value: string | number): number | null {
-  const n = Number(value);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n === 0 || Math.abs(n) > RESOURCE_ADJUSTMENT_MAX) return null;
-  return n;
+const AMOUNT = /^(\d{1,3}(?:([., ])\d{3})(?:\2\d{3})*|\d+)([km]?)$/i;
+const AMOUNT_UNITS: Record<string, number> = { "": 1, k: 1_000, m: 1_000_000 };
+
+// A whole number from 0 to the limit as people write it (2500, 2.500, 2,500, 250K, 10M), otherwise null.
+export function parseAmount(text: string): number | null {
+  const match = AMOUNT.exec(text.trim());
+  if (!match) return null;
+  const n = Number(match[1].replace(/\D/g, "")) * AMOUNT_UNITS[match[3].toLowerCase()];
+  return n <= RESOURCE_ADJUSTMENT_MAX ? n : null;
 }
 
 const clamp = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
@@ -49,6 +53,12 @@ export function adjustResource(p: ResourceProfile, resource: LocalResource, delt
   }
 }
 
+const RESOURCE_FIELDS = { money: "coins", gold: "cash", xp: "exp" } as const;
+
+export function setResource(p: ResourceProfile, resource: LocalResource, total: number, cashToCoins: number): void {
+  adjustResource(p, resource, total - p[RESOURCE_FIELDS[resource]], cashToCoins);
+}
+
 export function parseLocalProfile(raw: string | null): LocalProfile {
   try {
     const v = JSON.parse(raw ?? "null") as Partial<LocalProfile> | null;
@@ -57,39 +67,4 @@ export function parseLocalProfile(raw: string | null): LocalProfile {
   } catch {
     return { userName: DEFAULT_PLAYER_NAME, picture: null };
   }
-}
-
-// Several local profiles on one computer (a desktop addition, not in the original). The default profile keeps the
-// original keys ("mcity.save.v1..."); every other profile has its own save, settings and services under ".p_<id>".
-export interface ProfileList {
-  active: string;
-  ids: string[];
-}
-
-export const PROFILE_LIST_KEY = "mcity.profiles.v1";
-
-export function profileId(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
-}
-
-export function parseProfileList(raw: string | null): ProfileList {
-  try {
-    const v = JSON.parse(raw ?? "null") as Partial<ProfileList> | null;
-    const ids = [...new Set((Array.isArray(v?.ids) ? v!.ids : []).filter((x): x is string => typeof x === "string" && x === profileId(x)))];
-    const active = typeof v?.active === "string" && (v.active === "" || ids.includes(v.active)) ? v.active : "";
-    return { active, ids: ids.filter((x) => x !== "") };
-  } catch {
-    return { active: "", ids: [] };
-  }
-}
-
-export function profileSuffix(id: string): string {
-  return id ? ".p_" + id : "";
-}
-
-// Adds a profile (or finds it) and makes it active; returns null for a name without usable characters.
-export function addProfile(list: ProfileList, name: string): ProfileList | null {
-  const id = profileId(name);
-  if (!id) return null;
-  return { active: id, ids: list.ids.includes(id) ? list.ids : [...list.ids, id] };
 }

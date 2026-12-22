@@ -21,4 +21,8 @@ export function worldToTile(wx, wy) {
 export function areaIndex(tx, ty) {
     return Math.floor(ty / AREA_ROWS) * AREAS_PER_SIDE + Math.floor(tx / AREA_COLS);
 }
+// The tile of an item's base that stays under the cursor while the item is being placed.
+export function grabbedTile(cols, rows) {
+    return [Math.floor((cols - 1) / 2), Math.floor((rows - 1) / 2)];
+}
 //# sourceMappingURL=geometry.js.map

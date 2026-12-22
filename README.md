@@ -12,8 +12,8 @@ An educational fan-made restoration and reimplementation of *Millionaire City*, 
 **What is mine and what is not:** the TypeScript code (`src/`), tests (`tests/`), conversion tools (`tools/`), desktop shell (`desktop/`), and documentation are my work. The original game, its code, graphics, sounds, text, and balance data are not; the game assets are **not included in this repository**; each user generates them locally in `public/assets/` from original game files they supply themselves. See [ASSET_ATTRIBUTION.md](ASSET_ATTRIBUTION.md), including what is and is not known about where those files came from.
 
 > [!NOTE]
-> **Development Status: v0.9.0 (Phase 9 Milestone)**  
-> This release represents an active development milestone, not a 100% feature-complete game. Core economy cycles, construction, contract signing, shop purchases, map geometry, NPC visits, offline missions, and traffic simulation are playable.
+> **Status: v1.0.0**
+> The game is playable from the starter city and the tutorial to the last level, entirely offline. Features of the original that needed its server or Facebook are left out; see [Known Limitations](#known-limitations).
 
 > [!IMPORTANT]
 > **Game assets and city data are not included.** This repository contains the technical reconstruction (code, tools, tests, documentation), not the original game's graphics, sounds, text, rules data, or city data. A fresh clone does not run until you generate these files from your own legally obtained original game files; see [Preparing the Game Assets](#preparing-the-game-assets) and [Preparing the City Data](#preparing-the-city-data). This is an educational fan-made project and is not affiliated with or endorsed by the original rights holders.
@@ -61,7 +61,10 @@ Unlike the community rebuild it started from, which runs the original Flash clie
 - **Traffic Engine:** Road-following pedestrian and vehicular agents, speed acceleration profiles, building-specific vehicles, and lifetime expiration.
 - **Missions & Rewards:** Progression-driven mission triggers, condition validation, one-time reward payouts, and storage system for earned buildings.
 - **Offline NPC Visits:** Visit offline NPC cities (e.g. Ronald, Sheik) in visitor mode, complete daily upgrade quotas (+100 Coins, +10 XP), and return with accumulated progress.
-- **State Persistence & Resilience:** JSON save storage in `localStorage` (`mcity.save.v1`), automated version migrations (v1 -> v2 -> v3), strict structural schema validation, and automatic fallback to previous valid snapshots on corruption. Multiple profile support (`mcity.save.v1.p_<id>`).
+- **Starter City & Tutorial, Collections, Daily Bonus, Wonders:** rival buildings for sale, collectible gifts and their rewards, five-day bonus streaks, city-wide wonder effects.
+- **Added Content (v1.0.0):** plot fences, early unlock of shop items for gold, the newspaper and the magazine, start-up notices with cheaper renewals of contractors, the Country Club, prize boxes and gift decorations, birthday rewards, snow, and upgrade stars in visited cities.
+- **Trainer:** local profiles, totals of the city, options and backups of saves as files.
+- **State Persistence & Resilience:** JSON save storage in `localStorage` (`mcity.save.v1`), automated version migrations (v1 to v7), strict structural schema validation, and automatic fallback to previous valid snapshots on corruption. Multiple profile support (`mcity.save.v1.p_<id>`).
 
 ### Visuals, Audio & UI
 - **Camera & Zoom:** Smooth panning, map boundary clamping, and 6 discrete zoom levels (1.0, 0.75, 0.5, 0.4, 0.3, 0.25).
@@ -97,7 +100,7 @@ Unlike the community rebuild it started from, which runs the original Flash clie
 │   ├── scenes/      # Phaser 3 scenes (CityScene, map background, rendering)
 │   ├── services/    # Storage abstraction (SaveStore, local profiles)
 │   └── ui/          # DOM UI panels (HUD, Shop, Contractors, Popups, Missions)
-├── tests/           # Comprehensive unit tests (131 automated tests)
+├── tests/           # Comprehensive unit tests (339 automated tests)
 ├── tools/           # Build tools, asset extraction pipeline (swfkit), local dev server
 └── vendor/          # Vendored dependencies with SHA-256 integrity verification
 ```
@@ -134,11 +137,13 @@ The runtime assets in `public/assets/` are generated from the original game file
 
 ```bash
 python -I tools/build_assets.py --source "<path to the original Datas directory>" --all-items
+node tools/render_sounds.mjs --studio "<path to the audition studio>"
 ```
 
 - `--source` can be replaced by the `MCITY_DATAS_SOURCE` environment variable. The script refuses a source directory inside the project, and it reads the original files without changing them.
 - Among other things it reads `Dollars.swf`, `Locale/EN.txt`, `rules/`, `Assets/`, `sounds/`, `feed/`, `pages/` and `button/` from that directory, so it needs a complete `Datas` tree.
 - It writes item and UI atlases, background tiles, sounds, rules JSON, `locale/en.json`, `manifest.json`, and `provenance.json` (source path, SHA-256, and conversion method for every output). `--all-items` converts every building in the rules; without it, only the buildings used in `public/data/city.json` are converted.
+- `render_sounds.mjs` renders the 21 added sounds as `.wav` files from the samples chosen in the audition studio, which it only reads. It needs Edge or Chrome (Brave alters audio data) and has to run after `build_assets.py`, because that script rewrites the asset lists.
 - Original fonts are optional; see [public/assets/fonts/README.md](public/assets/fonts/README.md).
 
 Without these files, `npm test` stops with a message that the assets are missing, and the game page shows the same message instead of starting.
@@ -151,12 +156,12 @@ The city files in `public/data/` are converted from original game data and are n
 
 ```bash
 python -I tools/convert_save.py "<copy of mcity.sqlite>" public/data/city.json
-python -I tools/convert_universe_xml.py "<Datas>/userData/universeAdvisorCity.xml" public/data/npc_advisor.json
-python -I tools/convert_universe_xml.py "<Datas>/userData/universeAdvisorCity1_AbuDabhi.xml" public/data/npc_boss.json
+node tools/convert_npc_layouts.mjs "<path to the original apps/server/dist>"
 ```
 
 - `city.json` is the player's city, converted from a **copy** of the server database `mcity.sqlite` (the tool opens it read-only and refuses a live installation database).
-- `npc_advisor.json` and `npc_boss.json` are the offline NPC cities, converted from the original universe files.
+- `npc_advisor.json` (Ronald and Cindy) and `npc_boss.json` (Sheik) are the NPC cities of the original local server.
+- `city.json` is the city of the first local profile. Every additional profile begins with the starter city and the tutorial, which need no data file.
 - Optional extra cities go in `public/data/city_<name>.json` and open with `?city=<name>`.
 
 See [public/data/README.md](public/data/README.md). Without `city.json` and the two NPC files, `npm test` stops with a message, and the game page names the missing file instead of starting.
@@ -189,7 +194,7 @@ Run the full automated test suite (requires the generated assets and city data, 
 npm test
 ```
 
-The test runner compiles TypeScript and executes all **131 unit tests** covering:
+The test runner compiles TypeScript and executes all **339 unit tests** covering:
 - Building placement rules and footprint collision
 - Economic formulas, rent countdowns, and abandonment
 - Autotiling bitmasks (all 47 forms) and road connectivity
@@ -200,7 +205,7 @@ The test runner compiles TypeScript and executes all **131 unit tests** covering
 - Contractor durations and zone bounds
 - NPC visit limits and reward allocations
 
-All 131 tests pass with zero failures.
+All 339 tests pass with zero failures.
 
 ### Performance Checks
 
@@ -224,7 +229,8 @@ To assemble the portable Windows desktop package:
    ```bash
    python -I tools/build_desktop.py
    ```
-Outputs will be created in `dist/windows/`.
+Outputs will be created in `dist/windows/`. A folder of an older version must be renamed first, because the script replaces `Millionaire City HTML5`.
+The setup EXE is made from the portable ZIP with IExpress, which needs source and target folders without spaces in their paths.
 
 ---
 
@@ -244,12 +250,12 @@ Every exported asset records its source file, SHA-256 hash, and conversion metho
 
 ## Known Limitations
 
-As of version 0.9.0, the following systems are planned or in progress:
-- **Gold-to-Cash Exchange:** UI button present; exchange calculations not yet hooked to economy rules.
-- **Collectibles & Mystery Gifts:** Collection sets and item gift delivery are omitted from offline gameplay.
-- **HQ Road Connection Check:** Visual connections are rendered; strict pathfinding checks from buildings back to the HQ are not yet enforced.
-- **Social Graph / Real Friends:** Neighbor interactions are restricted to offline NPC cities (Ronald and Sheik).
-- **Multiple City Slots:** City management is currently single-city per profile.
+Version 1.0.0 leaves out what only the original server or Facebook could provide:
+- **Friends and partners:** neighbors are the offline NPC cities (Ronald or Cindy, and Sheik); gifts to friends, investments, news feeds, bundles and Facebook Credits are not available.
+- **Members of the Country Club** are hired for gold only; the original also let friends join for free.
+- **The window of the birthday week** is missing from the original files; its texts are shown in the usual daily bonus window.
+- **Assumptions** where the rule was on the server (for example the drop chances of collectibles) are listed in `docs/engine_facts.md` (Serbian).
+- **One city per profile:** more cities need more local profiles.
 
 ---
 
