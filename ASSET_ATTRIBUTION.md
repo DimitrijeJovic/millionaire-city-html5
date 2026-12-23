@@ -23,7 +23,7 @@ The following code was written for this project (with AI assistance) and contain
 - **Game Engine & Rules Logic (`src/`):** Pure-logic implementations of map autotiling, coordinate transformations, economic countdowns, rent cycles, decoration radius bonuses, contractor operations, traffic simulation, mission state machines, and local profile management.
 - **Rendering & Scene Graph (`src/scenes/`):** Custom Phaser 3 scenes implementing camera management, layered sprite rendering, and viewport culling.
 - **User Interface (`src/ui/`):** Custom DOM-based implementations of HUD elements, shop catalogs, contract dialogs, and popups.
-- **Automated Test Suite (`tests/`):** 131 unit tests validating economic mechanics, progression formulas, and save data resilience.
+- **Automated Test Suite (`tests/`):** 339 unit tests validating economic mechanics, progression formulas, and save data resilience.
 - **Conversion & Build Tooling (`tools/`):** Custom zero-dependency Python tools (`tools/swfkit/`) for SWF binary parsing, vector-to-SVG conversion, rasterization, atlas packing, and local development serving (`tools/serve.mjs`).
 - **Desktop Shell (`desktop/`):** Custom Electron sandboxing, protocol handling, and security lockdown.
 
